@@ -135,7 +135,9 @@ function posturaFiable(p){
   const ok = (i) => p[i].v > .6;
   if (!ok(NOSE) || !ok(LSH) || !ok(RSH)) return false;
   const shY = (p[LSH].y + p[RSH].y)/2, sw = Math.hypot(p[RSH].x - p[LSH].x, p[RSH].y - p[LSH].y);
-  if (sw < .03 || sw > .7) return false;                       // hombros imposibles
+  if (sw < .06 || sw > .7) return false;                       // demasiado pequeña (lejos o falsa) o imposible
+  const cx = (p[LSH].x + p[RSH].x)/2;
+  if (cx < .06 || cx > .94) return false;                      // pegada al borde: suele ser una detección a medias
   if (p[NOSE].y > shY - sw*.15) return false;                  // la cabeza no está encima de los hombros
   if (p[LSH].x > p[RSH].x + sw*.2) return false;               // hombros cruzados: cuerpo «del revés»
   if (p[LHIP].v > .6 && p[RHIP].v > .6 && (p[LHIP].y + p[RHIP].y)/2 < shY) return false;   // caderas por encima
