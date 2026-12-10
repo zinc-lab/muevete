@@ -48,7 +48,7 @@ function calibrar(next = () => menu()){
         const bottom = Math.min(.98, shY + (shY - top) * .95);       // hasta la cintura más o menos
         const half = span * .55;
         CAL = { x0: cx - half, x1: cx + half, y0: top - .03, y1: bottom };
-        try { localStorage.setItem("cal", JSON.stringify(CAL)); } catch {} } },
+        guardarCalibracion(CAL); } },          // perfiles.js lo guarda en la jugadora actual
   ];
 
   return { draw(now){

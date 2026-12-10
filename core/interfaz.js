@@ -62,11 +62,12 @@ function menu(){
   const games = JUEGOS;
   const btns = games.map((g,i) => ({ x:.06 + (i%2)*.46, y:.21 + Math.floor(i/2)*.3, w:.42, h:.26, label:g.label, sub:g.sub,
     color:g.color, size:.07, onPick: () => { scene = play(g.make); } }));
-  btns.push(BTN(.2, .8, "Cambiar jugador", () => { scene = calibrar(); }, "#3ddc97", .28, .12));
+  btns.push(BTN(.2, .8, "Cambiar jugadora", () => { scene = quienJuega(); }, "#3ddc97", .28, .12));
   btns.push(BTN(.52, .8, "Ajustes", () => { scene = settings(); }, "#8a94c7", .28, .12));
   return { draw(now){
     drawBg("menu", now); drawSkeleton(null, .45);
     text("Muévete", .5, .09, .08, "#ffd23f");
+    if (PERFIL) text(`Juega: ${PERFIL.color}`, .04, .06, .04, AV.body, "left", .3);
     text("Mantén la mano sobre un botón hasta que se llene", .5, .16, .035, "#c9d1f0");
     holdButtons(btns, now);
   }};
@@ -75,10 +76,14 @@ function menu(){
 function settings(){
   const camLabel = () => showCam ? "Imagen real: sí" : "Imagen real: no";
   const holdLabel = () => `Tiempo para elegir: ${HOLD_OPTIONS[holdIdx][0]}`;
-  const bCam = BTN(.2, .3, camLabel(), () => { showCam = !showCam; bCam.label = camLabel(); save("showCam", showCam ? "1" : "0"); }, "#3ddc97", .6, .15);
-  const bHold = BTN(.2, .5, holdLabel(), () => { holdIdx = (holdIdx + 1) % 3; HOLD_MS = HOLD_OPTIONS[holdIdx][1];
+  const bCam = BTN(.2, .25, camLabel(), () => { showCam = !showCam; bCam.label = camLabel(); save("showCam", showCam ? "1" : "0"); }, "#3ddc97", .6, .15);
+  const bHold = BTN(.2, .42, holdLabel(), () => { holdIdx = (holdIdx + 1) % 3; HOLD_MS = HOLD_OPTIONS[holdIdx][1];
     bHold.label = holdLabel(); save("holdIdx", holdIdx); }, "#ffd23f", .6, .15);
-  const btns = [bCam, bHold, BTN(.37, .75, "Volver", () => { scene = menu(); })];
+  const btns = [bCam, bHold,
+    BTN(.2, .6, "Volver a medir", () => { scene = calibrar(() => settings()); }, "#b68cff", .28, .14),
+    BTN(.52, .6, "Borrar jugadora", () => { scene = borrarPerfil(); }, "#ff4d6d", .28, .14),
+    BTN(.37, .8, "Volver", () => { scene = menu(); }, "#5ab4ff", .26, .13)];
+  if (!PERFIL) btns.splice(2, 2);
   return { draw(now){
     drawBg("menu", now); drawSkeleton(null, .45);
     text("Ajustes", .5, .12, .08, "#ffd23f");
@@ -94,8 +99,8 @@ function resultScreen(title, score, again){
     BTN(.54, .6, "Menú", () => { scene = menu(); }),
   ];
   let best = score;
-  try { best = Math.max(score, +(localStorage.getItem("best_"+title) || 0)); } catch {}
-  save("best_"+title, best);
+  try { best = Math.max(score, leerRecord(title)); } catch {}
+  guardarRecord(title, best);           // récord de la jugadora actual (perfiles.js)
   return { draw(now){
     drawBg("menu", now); drawSkeleton(null, .45);
     text(title, .5, .16, .06, "#c9d1f0");
