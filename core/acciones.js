@@ -18,6 +18,7 @@ const UMBRAL = {
   inclinarse: .45,    // la cabeza se aparta 0,45 anchos de hombros del centro de los hombros
   braceo: .35,        // diferencia de altura entre manos para contar un paso con los brazos
   salida: .6,         // histéresis: para «dejar de estar» agachada o en el aire hay que volver al 60 % del umbral
+  pasoMinMs: 180,    // dos pasos no pueden estar más cerca que esto (evita contar doble al correr braceando)
   fotogramas: 2,      // anti-falsos positivos: el gesto debe verse en 2 fotogramas seguidos
 };
 
@@ -75,20 +76,27 @@ function actualizarAcciones(now){
   // Brazos arriba
   ACC.brazosArriba = ok(LWR) && ok(RWR) && b[LWR].y < b[NOSE].y && b[RWR].y < b[NOSE].y;
 
-  // Correr en el sitio: rodillas alternas si se ven; si no, braceo alterno
-  let lado = null;
+  // Correr en el sitio (rodillas alternas) O bracear (manos alternas): vale cualquiera de los dos.
+  // Cada uno lleva su propia cuenta; si los dos cambian a la vez (correr moviendo los brazos) cuenta un solo paso.
+  let pierna = null, brazo = null;
   if (ok(LKN) && ok(RKN) && ok(LHIP) && ok(RHIP)) {
-    const pierna = Math.abs((ok(LANK) ? b[LANK].y : b[LKN].y + .2) - b[LHIP].y) || .4;
-    const lUp = b[LHIP].y - b[LKN].y > -pierna*.35, rUp = b[RHIP].y - b[RKN].y > -pierna*.35;
-    lado = lUp && !rUp ? "L" : rUp && !lUp ? "R" : null;
-  } else if (ok(LWR) && ok(RWR) && b[LWR].v > .65 && b[RWR].v > .65) {
-    const d = (b[LWR].y - b[RWR].y) / u;
-    lado = d < -UMBRAL.braceo ? "L" : d > UMBRAL.braceo ? "R" : null;
+    const largo = Math.abs((ok(LANK) ? b[LANK].y : b[LKN].y + .2) - b[LHIP].y) || .4;
+    const lUp = b[LHIP].y - b[LKN].y > -largo*.35, rUp = b[RHIP].y - b[RKN].y > -largo*.35;
+    pierna = lUp && !rUp ? "L" : rUp && !lUp ? "R" : null;
   }
-  if (lado && lado !== ACC._lado) { ACC.pasos++; ACC._lado = lado; ev.add("paso"); ACC._tiempos.push(now); }
+  if (ok(LWR) && ok(RWR) && b[LWR].v > .65 && b[RWR].v > .65) {
+    const d = (b[LWR].y - b[RWR].y) / u;
+    brazo = d < -UMBRAL.braceo ? "L" : d > UMBRAL.braceo ? "R" : null;
+  }
+  let cambio = false;
+  if (pierna && pierna !== ACC._lado) { ACC._lado = pierna; cambio = true; }
+  if (brazo && brazo !== ACC._ladoBrazo) { ACC._ladoBrazo = brazo; cambio = true; }
+  if (cambio && now - (ACC._ultimoPaso || 0) > UMBRAL.pasoMinMs) {
+    ACC.pasos++; ev.add("paso"); ACC._tiempos.push(now); ACC._ultimoPaso = now;
+  }
   ACC._tiempos = ACC._tiempos.filter(t => now - t < 2000);
   ACC.ritmo = ACC._tiempos.length / 2;
 }
 
 // Al empezar cada partida se ponen los contadores a cero
-function reiniciarAcciones(){ ACC._nAg = ACC._nAire = 0; ACC.agachado = ACC.enElAire = false; ACC.pasos = 0; ACC._tiempos = []; ACC._lado = null; }
+function reiniciarAcciones(){ ACC._ladoBrazo = null; ACC._ultimoPaso = 0; ACC._nAg = ACC._nAire = 0; ACC.agachado = ACC.enElAire = false; ACC.pasos = 0; ACC._tiempos = []; ACC._lado = null; }
