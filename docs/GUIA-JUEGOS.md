@@ -64,7 +64,7 @@ Los movimientos los detecta `core/acciones.js` y significan lo mismo en todos lo
 - `ACC.evento(...)` vale `true` solo en el fotograma en que empieza el movimiento. Sirve para sumar puntos una sola vez.
 - Los umbrales están juntos en `UMBRAL`, al principio de `core/acciones.js`. Si una acción cuesta demasiado o salta sola, se ajusta ahí y cambia en todos los juegos.
 - Agacharse y saltar llevan **histéresis** (para dejar de estar agachada hay que subir más de lo que bastó para agacharse) y **confirmación**: el gesto tiene que verse en `UMBRAL.fotogramas` fotogramas seguidos. Así un temblor no cuenta como salto.
-- La cámara se pide a 640×360 y 30 fps: MediaPipe no necesita más, y así va más rápido en móviles viejos.
+- El detector de movimientos (`ACC`) usa los puntos **sin suavizar** (`crudo`): el suavizado frena los gestos rápidos como correr o bracear. El suavizado solo se usa para dibujar a Muvi y para el cursor.
 - Si se crea una acción nueva, va en `core/acciones.js` y en esta tabla, no dentro de un juego.
 
 ## 4. Funciones del motor

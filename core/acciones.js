@@ -16,7 +16,7 @@ const UMBRAL = {
   agacharse: .7,      // la cabeza baja 0,7 anchos de hombros respecto a estar de pie
   salto: .3,          // los hombros suben 0,3 anchos de hombros
   inclinarse: .45,    // la cabeza se aparta 0,45 anchos de hombros del centro de los hombros
-  braceo: .5,         // diferencia de altura entre manos para contar un paso con los brazos
+  braceo: .35,        // diferencia de altura entre manos para contar un paso con los brazos
   salida: .6,         // histéresis: para «dejar de estar» agachada o en el aire hay que volver al 60 % del umbral
   fotogramas: 2,      // anti-falsos positivos: el gesto debe verse en 2 fotogramas seguidos
 };
@@ -35,7 +35,8 @@ function refDePie(){
 }
 
 function actualizarAcciones(now){
-  const b = rawBody, ev = ACC._ev; ev.clear();
+  const b = crudo, ev = ACC._ev;   // sin suavizar: el suavizado frena los gestos rápidos (correr, bracear)
+  ev.clear();
   const ok = (i) => b && b[i] && b[i].v > .5;
   if (!ok(NOSE) || !ok(LSH) || !ok(RSH)) return;
   const shY = (b[LSH].y + b[RSH].y)/2, shX = (b[LSH].x + b[RSH].x)/2;

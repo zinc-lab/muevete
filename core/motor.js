@@ -42,7 +42,7 @@ async function listCameras(){
 async function startCamera(){
   const id = $("cam").value;
   const st = await navigator.mediaDevices.getUserMedia({ audio:false,
-    video:{ deviceId: id ? { exact:id } : undefined, width:{ ideal:640 }, height:{ ideal:360 }, frameRate:{ ideal:30 } } });
+    video:{ deviceId: id ? { exact:id } : undefined, width:{ ideal:1280 }, height:{ ideal:720 }, frameRate:{ ideal:30 } } });
   video.srcObject = st; await video.play();
 }
 async function loadPose(){
@@ -111,18 +111,20 @@ const suavizar = (pts, t) => pts.map((q, i) => ({ x: filtros[i].x(q.x, t), y: fi
 const TOLERANCIA_PERDIDA_MS = 400;
 let lastSeen = -1e9;
 let rawBody = null;        // puntos tal cual los ve la cámara (sin el ajuste de alcance), ya suavizados
+let crudo = null;          // los mismos puntos SIN suavizar: los usa el detector de movimientos (más rápido)
 function readBody(now){
-  if (mode === "sim") { rawBody = simBody(); body = rawBody.map(mapPoint); return; }
+  if (mode === "sim") { rawBody = crudo = simBody(); body = rawBody.map(mapPoint); return; }
   if (mode === "cam" && landmarker && video.readyState >= 2 && video.currentTime !== lastVT) {
     lastVT = video.currentTime;
     const r = landmarker.detectForVideo(video, now);
     const lm = r.landmarks && r.landmarks[0];
     if (lm) {
-      rawBody = suavizar(lm.map(q => ({ x:1-q.x, y:q.y, v:q.visibility ?? 1 })), now);
+      crudo = lm.map(q => ({ x:1-q.x, y:q.y, v:q.visibility ?? 1 }));
+      rawBody = suavizar(crudo, now);   // el suavizado es para que Muvi y el cursor no tiemblen
       body = rawBody.map(mapPoint);   // mapPoint (calibrar.js) adapta la pantalla a tu alcance
       lastSeen = now;
     } else if (now - lastSeen > TOLERANCIA_PERDIDA_MS) {
-      rawBody = null; body = null;    // solo se da por perdida si falta más de un momento
+      rawBody = crudo = body = null;   // solo se da por perdida si falta más de un momento
     }                                 // si es un parpadeo corto, se mantiene la última postura
   }
 }
