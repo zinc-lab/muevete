@@ -13,3 +13,7 @@ Juegos: Estrellas, Esquiva, Estatuas y Cohete. En el menú se elige levantando l
 Para añadir un juego, sigue [docs/GUIA-JUEGOS.md](docs/GUIA-JUEGOS.md) y parte de `juegos/_plantilla.js`. Para colaborar, mira [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Jugar: https://zinc-lab.github.io/muevete/
+
+## Licencia
+
+Copyright (C) 2026 zinc-lab. Publicado bajo la licencia [GNU AGPL v3 o posterior](LICENSE): cualquiera puede usarlo, modificarlo y compartirlo, pero cualquier versión modificada, también si se publica como web, debe seguir siendo abierta y bajo esta misma licencia.
