@@ -46,17 +46,22 @@ Ayudas:
 
 ## 3. Acciones (movimientos)
 
-Definición actual de cada movimiento. La idea es moverlas todas a un detector común en `core/` (plan, fase 2) para que signifiquen lo mismo en todos los juegos.
+Los movimientos los detecta `core/acciones.js` y significan lo mismo en todos los juegos. Se ajustan a cada jugadora: se miden en «anchos de hombros» desde su postura de pie, que se toma en la pantalla «Colócate». Un juego solo tiene que leer `ACC`, que se actualiza en cada fotograma.
 
-| Acción | Cómo se detecta hoy | Dónde |
+| Acción | Cómo se lee en el código | Cómo se detecta |
 | --- | --- | --- |
-| Tocar con la mano | La mano entra en el radio de un objeto | `juegos/estrellas.js` |
-| Agacharse | La nariz baja 0,1 por debajo de su altura de pie, medida al empezar | `juegos/esquiva.js` |
-| Moverse de lado | Centro de los hombros en el tercio izquierdo, central o derecho | `juegos/esquiva.js` |
-| Correr en el sitio | Rodillas que suben por turnos; si no se ven, manos que suben y bajan por turnos | `juegos/cohete.js` |
-| Posturas | Brazos arriba, en cruz, una mano arriba o manos abajo, comparadas con los hombros | `juegos/estatuas.js` (`POSES`) |
-| Saltar | Aún no existe | — |
-| Inclinarse | Aún no existe | — |
+| Agacharse | `ACC.agachado`, `ACC.evento("agacharse")` | La cabeza baja 0,7 anchos de hombros respecto a estar de pie |
+| Saltar | `ACC.enElAire`, `ACC.evento("salto")` | Los hombros suben 0,3 anchos de hombros respecto a estar de pie |
+| Inclinarse | `ACC.inclinacion` (-1, 0, 1) | La cabeza se aparta 0,45 anchos de hombros del centro de los hombros |
+| Moverse de lado | `ACC.carril` (0, 1, 2) | Tercio de la pantalla donde están los hombros |
+| Brazos arriba | `ACC.brazosArriba` | Las dos manos por encima de la nariz |
+| Correr en el sitio | `ACC.evento("paso")`, `ACC.pasos`, `ACC.ritmo` | Rodillas que suben por turnos; si no se ven, manos que suben y bajan por turnos |
+| Tocar con la mano | `handsList()` | La mano entra en el radio de un objeto (cada juego decide el radio) |
+| Posturas | `POSES` en `juegos/estatuas.js` | Brazos arriba, en cruz, una mano arriba o manos abajo |
+
+- `ACC.evento(...)` vale `true` solo en el fotograma en que empieza el movimiento. Sirve para sumar puntos una sola vez.
+- Los umbrales están juntos en `UMBRAL`, al principio de `core/acciones.js`. Si una acción cuesta demasiado o salta sola, se ajusta ahí y cambia en todos los juegos.
+- Si se crea una acción nueva, va en `core/acciones.js` y en esta tabla, no dentro de un juego.
 
 ## 4. Funciones del motor
 
@@ -83,10 +88,10 @@ Definición actual de cada movimiento. La idea es moverlas todas a un detector c
 1. Copia `juegos/_plantilla.js` con un nombre nuevo, por ejemplo `juegos/globos.js`.
 2. Cambia el nombre de la función y los textos.
 3. Añade en `index.html` la línea `<script src="juegos/globos.js"></script>`, antes de `core/inicio.js`.
-4. Pruébalo en el ordenador con «Modo prueba»: el ratón es la cabeza y la mano derecha, A/D levantan un brazo, S pone los brazos en cruz, C agacha y pulsar espacio varias veces es correr.
+4. Pruébalo en el ordenador con «Modo prueba»: el ratón es la cabeza y la mano derecha, A/D levantan un brazo, S pone los brazos en cruz, C agacha, J salta y pulsar espacio varias veces es correr.
 5. Pruébalo en el móvil con la cámara, a 1,5 m, con alguien de otra altura.
 6. Si has creado una acción nueva, apúntala en la tabla de la sección 3.
 
-## 6. Calibración
+## 6. Jugadoras y calibración
 
-Al empezar, y con «Cambiar jugador», la pantalla «Colócate» mide el alcance de los brazos del jugador (`CAL`). Desde entonces `body` está ajustado para que con los brazos estirados se llegue a los bordes de la pantalla. Un juego no tiene que hacer nada: basta con usar `body` y `handsList()`.
+Al empezar se elige jugadora en «¿Quién juega?» (`core/perfiles.js`). Cada perfil guarda su color de Muvi, sus récords y su calibración. La pantalla «Colócate» mide la postura de pie y el alcance de los brazos (`CAL`). Desde entonces `body` está ajustado para que con los brazos estirados se llegue a los bordes de la pantalla. Un juego no tiene que hacer nada: basta con usar `body` y `handsList()`.

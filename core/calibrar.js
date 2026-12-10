@@ -15,7 +15,7 @@ function mapPoint(q){
 function calibrar(next = () => menu()){
   const HOLD = 1200;                 // tiempo que hay que mantener cada postura
   let step = 0, holdT = null, doneT = null;
-  let span = 0, cx = .5, shY = .4, sw = .1;
+  let span = 0, cx = .5, shY = .4, sw = .1, ref = null;
   CAL = null;                        // durante la calibración se trabaja con la imagen sin ajustar
   const raw = () => rawBody;
   const ok = (i) => { const b = raw(); return b && b[i] && b[i].v > .5; };
@@ -39,7 +39,9 @@ function calibrar(next = () => menu()){
   const armsUp = () => { const b = raw(); return b && ok(LWR) && ok(RWR) && ok(NOSE) && b[LWR].y < b[NOSE].y && b[RWR].y < b[NOSE].y; };
 
   const steps = [
-    { title:"Colócate", check: () => placeHint() === "", hint: placeHint },
+    { title:"Colócate", check: () => placeHint() === "", hint: placeHint,
+      // De pie y quieta: es la postura de referencia para agacharse y saltar (acciones.js)
+      record: () => { const b = raw(); ref = { noseY: b[NOSE].y, shY: (b[LSH].y + b[RSH].y)/2, sw: swNow() }; } },
     { title:"Abre los brazos en cruz", check: tpose, hint: () => "Como un avión, y quieta un momento",
       record: () => { const b = raw(); span = Math.abs(b[LWR].x - b[RWR].x); cx = (b[LWR].x + b[RWR].x) / 2;
         shY = (b[LSH].y + b[RSH].y) / 2; sw = swNow(); } },
@@ -47,7 +49,7 @@ function calibrar(next = () => menu()){
       record: () => { const b = raw(); const top = Math.min(b[LWR].y, b[RWR].y);
         const bottom = Math.min(.98, shY + (shY - top) * .95);       // hasta la cintura más o menos
         const half = span * .55;
-        CAL = { x0: cx - half, x1: cx + half, y0: top - .03, y1: bottom };
+        CAL = { x0: cx - half, x1: cx + half, y0: top - .03, y1: bottom, ref };
         guardarCalibracion(CAL); } },          // perfiles.js lo guarda en la jugadora actual
   ];
 

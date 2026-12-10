@@ -55,10 +55,10 @@ async function loadPose(){
 }
 
 // Esqueleto simulado para probar sin cámara:
-// ratón = cabeza · A = brazo izq. arriba · D = brazo der. arriba · S = brazos en cruz · espacio = alternar rodillas · C = agacharse
+// ratón = cabeza · A = brazo izq. arriba · D = brazo der. arriba · S = brazos en cruz · espacio = alternar rodillas · C = agacharse · J = saltar
 let simKnee = 0, simSpaceWas = false;
 function simBody(){
-  const cx = mouse.x, crouch = keys["c"] ? .15 : 0, hy = clamp(mouse.y,.05,.6) + crouch;
+  const cx = mouse.x, crouch = keys["c"] ? .15 : 0, jump = keys["j"] ? -.08 : 0, hy = clamp(mouse.y,.05,.6) + crouch + jump;
   const p = Array.from({length:33}, () => ({ x:cx, y:hy, v:1 }));
   const sh = hy + .12, hip = sh + .25, kn = hip + .17, an = kn + .17;
   const set = (i,x,y) => { p[i] = { x, y, v:1 }; };

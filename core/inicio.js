@@ -4,6 +4,7 @@
 // =================== Bucle principal ===================
 function loop(now){
   readBody(now);
+  actualizarAcciones(now);          // acciones.js: agacharse, saltar, correr...
   ctx.clearRect(0,0,W,H);
   scene.draw(now);
   if (innerHeight > innerWidth) {
@@ -18,7 +19,7 @@ function start(m){
   $("setup").classList.add("hidden");
   const help = $("help"); help.classList.remove("hidden");
   help.textContent = m === "sim"
-    ? "Modo prueba: ratón = cabeza y mano · A/D = brazo izq./der. arriba · S = brazos en cruz · C = agacharse · espacio repetido = correr · Esc = pausa"
+    ? "Modo prueba: ratón = cabeza y mano · A/D = brazo izq./der. arriba · S = brazos en cruz · C = agacharse · J = saltar · espacio repetido = correr · Esc = pausa"
     : "Toca la pantalla o usa el botón Pausa para salir de un juego";
   requestAnimationFrame(loop);
 }

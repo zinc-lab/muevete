@@ -6,22 +6,13 @@
 function gameRocket(){
   const SECS = 30;
   return withCountdown("Cohete", "Corre en el sitio (o bracea si estás cerca). ¡30 segundos!", (t0) => {
-    let steps = 0, lastSide = null, alt = 0, vel = 0, stars = Array.from({length:60}, () => ({ x:rand(0,1), y:rand(0,1), s:rand(1,3) }));
+    let steps = 0, alt = 0, vel = 0, stars = Array.from({length:60}, () => ({ x:rand(0,1), y:rand(0,1), s:rand(1,3) }));
     let prev = t0;
     const end = t0 + SECS*1000;
     return { draw(now){
       const dt = Math.min(.05, (now-prev)/1000); prev = now;
-      // De cerca no se ven las rodillas: entonces cuenta el braceo (manos arriba y abajo alternas)
-      if (body && !(vis(LKN) && vis(RKN)) && handVis(LWR) && handVis(RWR) && vis(LSH) && vis(RSH)) {
-        const sw = Math.abs(body[RSH].x - body[LSH].x) || .1, d = body[LWR].y - body[RWR].y;
-        const side = d < -sw*.5 ? "L" : d > sw*.5 ? "R" : null;
-        if (side && side !== lastSide) { steps++; lastSide = side; vel = Math.min(vel + 1.2, 12); }
-      } else if (body && vis(LKN) && vis(RKN) && vis(LHIP) && vis(RHIP)) {
-        const leg = Math.abs(((body[LANK]?.y ?? body[LKN].y+.2) - body[LHIP].y)) || .4;
-        const lUp = body[LHIP].y - body[LKN].y > -leg*.35, rUp = body[RHIP].y - body[RKN].y > -leg*.35;
-        const side = lUp && !rUp ? "L" : rUp && !lUp ? "R" : null;
-        if (side && side !== lastSide) { steps++; lastSide = side; vel = Math.min(vel + 1.2, 12); }
-      }
+      // Cada paso corriendo en el sitio (o braceando) empuja el cohete: lo detecta acciones.js
+      if (ACC.evento("paso")) { steps++; vel = Math.min(vel + 1.2, 12); }
       vel = Math.max(0, vel - dt*4); alt += vel*dt*10;
       // Fondo espacial
       ctx.drawImage(bgLayer("rocket"), 0, 0);

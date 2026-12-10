@@ -1,0 +1,89 @@
+// Detector común de movimientos. Todos los juegos usan estas mismas definiciones,
+// ajustadas al tamaño de cada jugadora (medido en la pantalla «Colócate»).
+// Archivo normal de JavaScript (no módulo): todo lo de arriba del todo se comparte entre archivos.
+//
+// Cómo usarlo en un juego (se actualiza solo en cada fotograma):
+//   ACC.agachado          true mientras está agachada
+//   ACC.enElAire          true mientras está en el aire (saltando)
+//   ACC.inclinacion       -1 = inclinada a la izquierda, 0 = recta, 1 = a la derecha
+//   ACC.carril            0, 1 o 2: tercio de la pantalla donde está (izquierda, centro, derecha)
+//   ACC.brazosArriba      true con las dos manos por encima de la cabeza
+//   ACC.pasos, ACC.ritmo  pasos dados corriendo en el sitio y pasos por segundo (últimos 2 s)
+//   ACC.evento("salto")   true solo en el fotograma en que ocurre: "salto", "agacharse", "paso"
+
+// Umbrales, en «anchos de hombros» de la jugadora (así sirven para cualquier tamaño)
+const UMBRAL = {
+  agacharse: .7,      // la cabeza baja 0,7 anchos de hombros respecto a estar de pie
+  salto: .3,          // los hombros suben 0,3 anchos de hombros
+  inclinarse: .45,    // la cabeza se aparta 0,45 anchos de hombros del centro de los hombros
+  braceo: .5,         // diferencia de altura entre manos para contar un paso con los brazos
+};
+
+const ACC = {
+  agachado:false, enElAire:false, inclinacion:0, carril:1, brazosArriba:false, pasos:0, ritmo:0,
+  _ev:new Set(), _lado:null, _tiempos:[], _auto:[],
+  evento(nombre){ return this._ev.has(nombre); },
+};
+
+// Postura de pie de referencia: la mide calibrar.js (CAL.ref); si no hay, se calcula sola al principio
+function refDePie(){
+  if (CAL?.ref) return CAL.ref;
+  if (ACC._auto.length >= 30) return ACC._autoRef;
+  return null;
+}
+
+function actualizarAcciones(now){
+  const b = rawBody, ev = ACC._ev; ev.clear();
+  const ok = (i) => b && b[i] && b[i].v > .5;
+  if (!ok(NOSE) || !ok(LSH) || !ok(RSH)) return;
+  const shY = (b[LSH].y + b[RSH].y)/2, shX = (b[LSH].x + b[RSH].x)/2;
+  const sw = Math.hypot(b[RSH].x - b[LSH].x, b[RSH].y - b[LSH].y) || .1;
+
+  // Referencia automática si no se ha calibrado: mediana de los primeros 30 fotogramas
+  if (!CAL?.ref && ACC._auto.length < 30) {
+    ACC._auto.push({ noseY:b[NOSE].y, shY, sw });
+    if (ACC._auto.length === 30) {
+      const med = (k) => ACC._auto.map(r => r[k]).sort((a, c) => a - c)[15];
+      ACC._autoRef = { noseY:med("noseY"), shY:med("shY"), sw:med("sw") };
+    }
+  }
+  const ref = refDePie();
+  const u = ref?.sw || sw;                               // unidad: ancho de hombros de pie
+
+  // Agacharse y saltar (comparando con la postura de pie)
+  if (ref) {
+    const ag = b[NOSE].y > ref.noseY + UMBRAL.agacharse*u;
+    if (ag && !ACC.agachado) ev.add("agacharse");
+    ACC.agachado = ag;
+    const aire = shY < ref.shY - UMBRAL.salto*u;
+    if (aire && !ACC.enElAire) ev.add("salto");
+    ACC.enElAire = aire;
+  }
+
+  // Inclinarse a un lado
+  const off = (b[NOSE].x - shX) / u;
+  ACC.inclinacion = off < -UMBRAL.inclinarse ? -1 : off > UMBRAL.inclinarse ? 1 : 0;
+
+  // Carril: en qué tercio de la pantalla está (con el ajuste de alcance)
+  if (body && body[LSH] && body[RSH]) ACC.carril = Math.floor(clamp((body[LSH].x + body[RSH].x)/2, 0, .999) * 3);
+
+  // Brazos arriba
+  ACC.brazosArriba = ok(LWR) && ok(RWR) && b[LWR].y < b[NOSE].y && b[RWR].y < b[NOSE].y;
+
+  // Correr en el sitio: rodillas alternas si se ven; si no, braceo alterno
+  let lado = null;
+  if (ok(LKN) && ok(RKN) && ok(LHIP) && ok(RHIP)) {
+    const pierna = Math.abs((ok(LANK) ? b[LANK].y : b[LKN].y + .2) - b[LHIP].y) || .4;
+    const lUp = b[LHIP].y - b[LKN].y > -pierna*.35, rUp = b[RHIP].y - b[RKN].y > -pierna*.35;
+    lado = lUp && !rUp ? "L" : rUp && !lUp ? "R" : null;
+  } else if (ok(LWR) && ok(RWR) && b[LWR].v > .65 && b[RWR].v > .65) {
+    const d = (b[LWR].y - b[RWR].y) / u;
+    lado = d < -UMBRAL.braceo ? "L" : d > UMBRAL.braceo ? "R" : null;
+  }
+  if (lado && lado !== ACC._lado) { ACC.pasos++; ACC._lado = lado; ev.add("paso"); ACC._tiempos.push(now); }
+  ACC._tiempos = ACC._tiempos.filter(t => now - t < 2000);
+  ACC.ritmo = ACC._tiempos.length / 2;
+}
+
+// Al empezar cada partida se ponen los contadores a cero
+function reiniciarAcciones(){ ACC.pasos = 0; ACC._tiempos = []; ACC._lado = null; }

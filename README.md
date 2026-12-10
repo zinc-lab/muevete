@@ -7,7 +7,7 @@ Juegos: Estrellas, Esquiva, Estatuas y Cohete. En el menú se elige levantando l
 ## Cómo está organizado
 
 - `index.html`: la página (menú, ajustes y la lista de archivos que carga).
-- `core/`: lo común a todos los juegos: `motor.js` (cámara y detección del cuerpo), `avatar.js` (Muvi), `fondos.js`, `interfaz.js` (botones, menú, pausa, resultados) e `inicio.js` (arranque).
+- `core/`: lo común a todos los juegos: `motor.js` (cámara y detección del cuerpo), `avatar.js` (Muvi), `fondos.js`, `interfaz.js` (botones, menú, pausa, resultados), `calibrar.js` (pantalla Colócate), `perfiles.js` (jugadoras), `acciones.js` (movimientos) e `inicio.js` (arranque).
 - `juegos/`: un archivo por juego. Cada uno termina con `JUEGOS.push({...})` para aparecer en el menú.
 
 Para añadir un juego, sigue [docs/GUIA-JUEGOS.md](docs/GUIA-JUEGOS.md) y parte de `juegos/_plantilla.js`. Para colaborar, mira [CONTRIBUTING.md](CONTRIBUTING.md).

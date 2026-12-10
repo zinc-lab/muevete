@@ -157,7 +157,7 @@ function withCountdown(name, howTo, run, bgKind="menu"){
     const k = (now - t0)/1000;
     if (k < 4) { drawBg(bgKind, now); drawSkeleton(); text(name, .5, .3, .09, "#ffd23f"); text(howTo, .5, .42, .038);
       text(String(Math.ceil(4-k)), .5, .62, .16); return; }
-    started ??= run(now);
+    if (!started) { reiniciarAcciones(); started = run(now); }
     started.draw(now);
   }};
 }
