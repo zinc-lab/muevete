@@ -28,7 +28,7 @@
   .row { display:flex; gap:12px; margin-top:18px; flex-wrap:wrap; }
   #status { margin-top:14px; font-size:16px; opacity:.85; min-height:1.4em; }
   .hidden { display:none !important; }
-  #help { position:fixed; bottom:10px; left:16px; font-size:14px; opacity:.6; pointer-events:none; }
+  #help { position:fixed; bottom:4px; left:16px; font-size:11px; opacity:.6; pointer-events:none; }
 </style>
 </head>
 <body>
@@ -56,7 +56,7 @@
 const MP_VERSION = "1.3.0";
 const MP_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
-const HOLD_MS = 2500;     // tiempo con la mano encima para pulsar un botón
+let HOLD_MS = 2500;       // tiempo con la mano encima para pulsar un botón (se cambia en Ajustes)
 const ROUND_S = 60;
 
 // Índices de MediaPipe Pose
@@ -77,7 +77,7 @@ let mode = null, landmarker = null, lastVT = -1;
 let body = null;          // 33 puntos {x,y,v} en coordenadas 0..1, ya en espejo
 let mouse = { x:.5, y:.4 }, keys = {};
 addEventListener("pointermove", e => { mouse = { x:e.clientX/innerWidth, y:e.clientY/innerHeight }; });
-addEventListener("keydown", e => { keys[e.key.toLowerCase()] = true; if (e.key === "Escape") scene = menu(); });
+addEventListener("keydown", e => { keys[e.key.toLowerCase()] = true; if (e.key === "Escape") { if (scene?.pause) scene.pause(); else scene = menu(); } });
 addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
 
 async function listCameras(){
@@ -309,6 +309,17 @@ function holdButtons(btns, now){
 // =================== Escenas ===================
 let scene = null;
 
+// ---------- Ajustes (se guardan en el móvil) ----------
+const HOLD_OPTIONS = [["Corto", 1500], ["Normal", 2500], ["Largo", 3500]];
+let holdIdx = 1;
+try { holdIdx = clamp(+(localStorage.getItem("holdIdx") ?? 1), 0, 2); } catch {}
+HOLD_MS = HOLD_OPTIONS[holdIdx][1];
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+// Botón estándar: misma forma y tamaño en todas las pantallas
+const BTN = (x, y, label, onPick, color="#5ab4ff", w=.26, h=.15, extra={}) =>
+  ({ x, y, w, h, label, onPick, color, size:.05, ...extra });
+
 function menu(){
   const games = [
     { label:"Estrellas", sub:"Toca estrellas, evita bombas", color:"#ffd23f", make: gameStars },
@@ -316,42 +327,94 @@ function menu(){
     { label:"Estatuas", sub:"Copia la postura a tiempo", color:"#3ddc97", make: gamePoses },
     { label:"Cohete", sub:"Corre o bracea para subir", color:"#b68cff", make: gameRocket },
   ];
-  const btns = games.map((g,i) => ({ x:.06 + (i%2)*.46, y:.22 + Math.floor(i/2)*.31, w:.42, h:.26, label:g.label, sub:g.sub,
-    color:g.color, size:.07, onPick: () => { scene = g.make(); } }));
-  const camBtn = { x:.36, y:.86, w:.28, h:.1, size:.035, color:"#8a94c7",
-    label: showCam ? "Imagen real: sí" : "Imagen real: no",
-    onPick: () => { showCam = !showCam; camBtn.label = showCam ? "Imagen real: sí" : "Imagen real: no";
-      try { localStorage.setItem("showCam", showCam ? "1" : "0"); } catch {} } };
-  btns.push(camBtn);
+  const btns = games.map((g,i) => ({ x:.06 + (i%2)*.46, y:.21 + Math.floor(i/2)*.3, w:.42, h:.26, label:g.label, sub:g.sub,
+    color:g.color, size:.07, onPick: () => { scene = play(g.make); } }));
+  btns.push(BTN(.37, .8, "Ajustes", () => { scene = settings(); }, "#8a94c7", .26, .12));
   return { draw(now){
     drawBg("menu", now); drawSkeleton(null, .45);
-    text("Muévete", .5, .1, .08, "#ffd23f");
-    text("Levanta la mano y mantenla sobre un juego", .5, .17, .035, "#c9d1f0");
+    text("Muévete", .5, .09, .08, "#ffd23f");
+    text("Mantén la mano sobre un botón hasta que se llene", .5, .16, .035, "#c9d1f0");
+    holdButtons(btns, now);
+  }};
+}
+
+function settings(){
+  const camLabel = () => showCam ? "Imagen real: sí" : "Imagen real: no";
+  const holdLabel = () => `Tiempo para elegir: ${HOLD_OPTIONS[holdIdx][0]}`;
+  const bCam = BTN(.2, .3, camLabel(), () => { showCam = !showCam; bCam.label = camLabel(); save("showCam", showCam ? "1" : "0"); }, "#3ddc97", .6, .15);
+  const bHold = BTN(.2, .5, holdLabel(), () => { holdIdx = (holdIdx + 1) % 3; HOLD_MS = HOLD_OPTIONS[holdIdx][1];
+    bHold.label = holdLabel(); save("holdIdx", holdIdx); }, "#ffd23f", .6, .15);
+  const btns = [bCam, bHold, BTN(.37, .75, "Volver", () => { scene = menu(); })];
+  return { draw(now){
+    drawBg("menu", now); drawSkeleton(null, .45);
+    text("Ajustes", .5, .12, .08, "#ffd23f");
+    text("Cada vez que eliges una opción, cambia", .5, .2, .035, "#c9d1f0");
     holdButtons(btns, now);
   }};
 }
 
 function resultScreen(title, score, again){
+  const AUTO_S = 20, t0 = performance.now();
   const btns = [
-    { x:.2, y:.6, w:.27, h:.16, label:"Otra vez", color:"#3ddc97", onPick: () => { scene = again(); } },
-    { x:.53, y:.6, w:.27, h:.16, label:"Menú", color:"#5ab4ff", onPick: () => { scene = menu(); } },
+    BTN(.2, .6, "Otra vez", () => { scene = play(again); }, "#3ddc97"),
+    BTN(.54, .6, "Menú", () => { scene = menu(); }),
   ];
-  const best = Math.max(score, +(localStorage.getItem("best_"+title) || 0));
-  localStorage.setItem("best_"+title, best);
+  let best = score;
+  try { best = Math.max(score, +(localStorage.getItem("best_"+title) || 0)); } catch {}
+  save("best_"+title, best);
   return { draw(now){
-    drawBg("menu", now);
-    text(title, .5, .18, .06, "#c9d1f0");
-    text(`${score} puntos`, .5, .32, .11, "#ffd23f");
-    text(`Récord: ${best}`, .5, .45, .045);
-    holdButtons(btns, now);
+    drawBg("menu", now); drawSkeleton(null, .45);
+    text(title, .5, .16, .06, "#c9d1f0");
+    text(`${score} puntos`, .5, .3, .11, "#ffd23f");
+    text(score >= best && score > 0 ? "¡Nuevo récord!" : `Récord: ${best}`, .5, .43, .045);
+    const left = AUTO_S - (now - t0)/1000;
+    text(`Vuelta al menú en ${Math.max(0, Math.ceil(left))} s`, .5, .86, .03, "#c9d1f0");
+    if (holdButtons(btns, now)) return;
+    if (left <= 0) scene = menu();
   }};
+}
+
+// ---------- Partida con pausa ----------
+// Envuelve un juego: reloj propio (se congela en pausa) y botón de pausa arriba en el centro.
+function play(make){
+  let inner = make(), paused = false, pausedTotal = 0, pausedAt = 0, snap = null, lastNow = 0;
+  const pauseBtn = BTN(.42, .02, "II Pausa", () => pause(), "#ffffff", .16, .1, { size:.035 });
+  const pause = () => {
+    if (paused) return;
+    paused = true; pausedAt = lastNow;
+    snap = document.createElement("canvas"); snap.width = W; snap.height = H; snap.getContext("2d").drawImage(cv, 0, 0);
+  };
+  const resume = () => { pausedTotal += lastNow - pausedAt; paused = false; snap = null; };
+  const menuBtns = [
+    BTN(.06, .55, "Seguir", resume, "#3ddc97"),
+    BTN(.37, .55, "Reiniciar", () => { scene = play(make); }, "#ffd23f"),
+    BTN(.68, .55, "Salir", () => { scene = menu(); }, "#ff4d6d"),
+  ];
+  const self = {
+    pause,
+    draw(now){
+      lastNow = now;
+      if (!paused) {
+        inner.draw(now - pausedTotal);
+        if (scene === self) holdButtons([pauseBtn], now);   // el juego pudo terminar y cambiar de escena
+        return;
+      }
+      if (snap) ctx.drawImage(snap, 0, 0);
+      ctx.fillStyle = "rgba(5,8,20,.75)"; ctx.fillRect(0, 0, W, H);
+      drawSkeleton(null, .5);
+      text("Pausa", .5, .22, .1, "#ffd23f");
+      text("Elige con la mano", .5, .34, .04, "#c9d1f0");
+      holdButtons(menuBtns, now);
+    }
+  };
+  return self;
 }
 
 // Cuenta atrás común antes de cada juego
 function withCountdown(name, howTo, run, bgKind="menu"){
-  const t0 = performance.now();
-  let started = null;
+  let t0 = null, started = null;
   return { draw(now){
+    t0 ??= now;
     const k = (now - t0)/1000;
     if (k < 4) { drawBg(bgKind, now); drawSkeleton(); text(name, .5, .3, .09, "#ffd23f"); text(howTo, .5, .42, .038);
       text(String(Math.ceil(4-k)), .5, .62, .16); return; }
@@ -540,8 +603,8 @@ function start(m){
   $("setup").classList.add("hidden");
   const help = $("help"); help.classList.remove("hidden");
   help.textContent = m === "sim"
-    ? "Modo prueba: ratón = cabeza y mano · A/D = brazo izq./der. arriba · S = brazos en cruz · C = agacharse · espacio repetido = correr · Esc = menú"
-    : "Esc = volver al menú";
+    ? "Modo prueba: ratón = cabeza y mano · A/D = brazo izq./der. arriba · S = brazos en cruz · C = agacharse · espacio repetido = correr · Esc = pausa"
+    : "Toca la pantalla o usa el botón Pausa para salir de un juego";
   requestAnimationFrame(loop);
 }
 // Pantalla completa: hay que pedirla justo al tocar, antes de esperar a la cámara
@@ -563,6 +626,7 @@ document.addEventListener("pointerdown", keepAwake);
 keepAwake();
 // Si se sale de pantalla completa, un toque en el juego la recupera
 document.addEventListener("pointerdown", goFullscreen);
+cv.addEventListener("pointerdown", () => { if (mode === "cam" && scene?.pause) scene.pause(); });
 $("btnCams").onclick = listCameras;
 $("btnSim").onclick = () => { goFullscreen(); start("sim"); };
 $("btnCam").onclick = async () => {
