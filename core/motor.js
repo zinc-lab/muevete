@@ -42,7 +42,7 @@ async function listCameras(){
 async function startCamera(){
   const id = $("cam").value;
   const st = await navigator.mediaDevices.getUserMedia({ audio:false,
-    video:{ deviceId: id ? { exact:id } : undefined, width:{ ideal:1280 }, height:{ ideal:720 } } });
+    video:{ deviceId: id ? { exact:id } : undefined, width:{ ideal:640 }, height:{ ideal:360 }, frameRate:{ ideal:30 } } });
   video.srcObject = st; await video.play();
 }
 async function loadPose(){

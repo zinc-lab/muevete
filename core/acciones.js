@@ -17,11 +17,13 @@ const UMBRAL = {
   salto: .3,          // los hombros suben 0,3 anchos de hombros
   inclinarse: .45,    // la cabeza se aparta 0,45 anchos de hombros del centro de los hombros
   braceo: .5,         // diferencia de altura entre manos para contar un paso con los brazos
+  salida: .6,         // histéresis: para «dejar de estar» agachada o en el aire hay que volver al 60 % del umbral
+  fotogramas: 2,      // anti-falsos positivos: el gesto debe verse en 2 fotogramas seguidos
 };
 
 const ACC = {
   agachado:false, enElAire:false, inclinacion:0, carril:1, brazosArriba:false, pasos:0, ritmo:0,
-  _ev:new Set(), _lado:null, _tiempos:[], _auto:[],
+  _ev:new Set(), _nAg:0, _nAire:0, _lado:null, _tiempos:[], _auto:[],
   evento(nombre){ return this._ev.has(nombre); },
 };
 
@@ -52,12 +54,14 @@ function actualizarAcciones(now){
 
   // Agacharse y saltar (comparando con la postura de pie)
   if (ref) {
-    const ag = b[NOSE].y > ref.noseY + UMBRAL.agacharse*u;
-    if (ag && !ACC.agachado) ev.add("agacharse");
-    ACC.agachado = ag;
-    const aire = shY < ref.shY - UMBRAL.salto*u;
-    if (aire && !ACC.enElAire) ev.add("salto");
-    ACC.enElAire = aire;
+    // Con histéresis (entrar cuesta más que salir) y confirmación en varios fotogramas seguidos
+    const bajada = (b[NOSE].y - ref.noseY) / u, subida = (ref.shY - shY) / u;
+    ACC._nAg = bajada > UMBRAL.agacharse ? ACC._nAg + 1 : 0;
+    if (!ACC.agachado && ACC._nAg >= UMBRAL.fotogramas) { ACC.agachado = true; ev.add("agacharse"); }
+    else if (ACC.agachado && bajada < UMBRAL.agacharse*UMBRAL.salida) ACC.agachado = false;
+    ACC._nAire = subida > UMBRAL.salto ? ACC._nAire + 1 : 0;
+    if (!ACC.enElAire && ACC._nAire >= UMBRAL.fotogramas) { ACC.enElAire = true; ev.add("salto"); }
+    else if (ACC.enElAire && subida < UMBRAL.salto*UMBRAL.salida) ACC.enElAire = false;
   }
 
   // Inclinarse a un lado
@@ -86,4 +90,4 @@ function actualizarAcciones(now){
 }
 
 // Al empezar cada partida se ponen los contadores a cero
-function reiniciarAcciones(){ ACC.pasos = 0; ACC._tiempos = []; ACC._lado = null; }
+function reiniciarAcciones(){ ACC._nAg = ACC._nAire = 0; ACC.agachado = ACC.enElAire = false; ACC.pasos = 0; ACC._tiempos = []; ACC._lado = null; }
