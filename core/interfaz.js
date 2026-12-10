@@ -17,12 +17,19 @@ function noBodyWarning(){ if (!body) text("No te veo: colócate delante de la c�
 
 // Botones que se pulsan dejando la mano encima
 function holdButtons(btns, now){
-  // Vale cualquiera de las dos manos: la que esté encima del botón
+  // Solo se carga UN botón a la vez. Si ya hay uno cargándose, manda ese mientras alguna mano siga encima.
+  // Si no hay ninguno, empieza el de la mano más alta (la que se ha levantado para elegir).
   const hs = handsList();
   const inside = (h, b) => h.x > b.x && h.x < b.x+b.w && h.y > b.y && h.y < b.y+b.h;
+  let act = btns.find(b => b.t0 && hs.some(h => inside(h, b)));
+  if (!act) {
+    const mano = [...hs].sort((a, c) => a.y - c.y).find(h => btns.some(b => inside(h, b)));
+    act = mano ? btns.find(b => inside(mano, b)) : null;
+  }
+  const cursor = act ? hs.filter(h => inside(h, act)).sort((a, c) => a.y - c.y)[0] : null;
   for (const b of btns) {
-    const over = hs.some(h => inside(h, b));
-    if (over) { b.t0 ??= now; } else b.t0 = null;
+    if (b === act) b.t0 ??= now; else b.t0 = null;
+    const over = b === act;
     const k = b.t0 ? clamp((now-b.t0)/HOLD_MS, 0, 1) : 0;
     roundRect(b.x, b.y, b.w, b.h, .02); ctx.fillStyle = over ? "#2e3a70" : "#1a2142"; ctx.fill();
     ctx.lineWidth = 4*DPR; ctx.strokeStyle = b.color || "#5ab4ff"; ctx.stroke();
@@ -33,11 +40,13 @@ function holdButtons(btns, now){
     if (k >= 1) { b.t0 = null; b.onPick(); return true; }
   }
   for (const p of hs) {
-    // Cursor de cada mano con anillo de carga
-    const act = btns.find(b => b.t0 && inside(p, b)), k = act ? clamp((now - act.t0)/HOLD_MS, 0, 1) : 0, r = .045*H;
+    // Cursor de cada mano; el anillo de carga solo en la mano que está eligiendo
+    const k = p === cursor && act?.t0 ? clamp((now - act.t0)/HOLD_MS, 0, 1) : 0, r = .045*H;
+    ctx.globalAlpha = p === cursor || !act ? 1 : .4;
     ctx.fillStyle = "#3ddc97"; ctx.beginPath(); ctx.arc(p.x*W, p.y*H, r*.45, 0, 7); ctx.fill();
     ctx.lineWidth = 8*DPR; ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.beginPath(); ctx.arc(p.x*W, p.y*H, r, 0, 7); ctx.stroke();
     if (k > 0) { ctx.strokeStyle = "#3ddc97"; ctx.beginPath(); ctx.arc(p.x*W, p.y*H, r, -Math.PI/2, -Math.PI/2 + k*2*Math.PI); ctx.stroke(); }
+    ctx.globalAlpha = 1;
   }
   return false;
 }

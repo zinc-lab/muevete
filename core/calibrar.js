@@ -53,9 +53,19 @@ function calibrar(next = () => menu()){
         guardarCalibracion(CAL); } },          // perfiles.js lo guarda en la jugadora actual
   ];
 
+  const PREP_S = 5;                   // segundos para colocarse antes de empezar a medir
+  let prepT = null;
   return { draw(now){
     drawBg("menu", now);
     drawSkeleton(null, .9);
+    prepT ??= now;
+    const prep = PREP_S - (now - prepT)/1000;
+    if (prep > 0) {
+      text("Prepárate", .5, .16, .08, "#ffd23f");
+      text("Ponte de pie a 1,5 o 2 metros del móvil, mirando a la pantalla", .5, .27, .04);
+      text(String(Math.ceil(prep)), .5, .55, .2, "#ffffff");
+      return;
+    }
     if (doneT) {
       text("¡Listo!", .5, .3, .12, "#3ddc97");
       text("Ahora llegas con las manos a toda la pantalla", .5, .44, .04);
