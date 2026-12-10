@@ -106,6 +106,10 @@ function filtroEuro(){
 const filtros = Array.from({ length:33 }, () => ({ x:filtroEuro(), y:filtroEuro() }));
 const suavizar = (pts, t) => pts.map((q, i) => ({ x: filtros[i].x(q.x, t), y: filtros[i].y(q.y, t), v: q.v }));
 
+// Si la cámara pierde a la jugadora un instante (parpadeo, mano rápida, poca luz), se mantiene la
+// última postura este tiempo en vez de hacerla desaparecer.
+const TOLERANCIA_PERDIDA_MS = 400;
+let lastSeen = -1e9;
 let rawBody = null;        // puntos tal cual los ve la cámara (sin el ajuste de alcance), ya suavizados
 function readBody(now){
   if (mode === "sim") { rawBody = simBody(); body = rawBody.map(mapPoint); return; }
@@ -113,8 +117,13 @@ function readBody(now){
     lastVT = video.currentTime;
     const r = landmarker.detectForVideo(video, now);
     const lm = r.landmarks && r.landmarks[0];
-    rawBody = lm ? suavizar(lm.map(q => ({ x:1-q.x, y:q.y, v:q.visibility ?? 1 })), now) : null;
-    body = rawBody ? rawBody.map(mapPoint) : null;   // mapPoint (calibrar.js) adapta la pantalla a tu alcance
+    if (lm) {
+      rawBody = suavizar(lm.map(q => ({ x:1-q.x, y:q.y, v:q.visibility ?? 1 })), now);
+      body = rawBody.map(mapPoint);   // mapPoint (calibrar.js) adapta la pantalla a tu alcance
+      lastSeen = now;
+    } else if (now - lastSeen > TOLERANCIA_PERDIDA_MS) {
+      rawBody = null; body = null;    // solo se da por perdida si falta más de un momento
+    }                                 // si es un parpadeo corto, se mantiene la última postura
   }
 }
 const vis = (i) => body && body[i] && body[i].v > .4;
