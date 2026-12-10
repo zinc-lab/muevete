@@ -17,16 +17,19 @@ try { PERFILES = JSON.parse(localStorage.getItem("perfiles") || "[]"); } catch {
 const guardarPerfiles = () => save("perfiles", JSON.stringify(PERFILES));
 const colorDe = (p) => COLORES.find(c => c.name === p.color) || COLORES[0];
 
+let calPendiente = null;   // medida hecha antes de saber quién juega (se guarda al elegir jugadora)
+
 function usarPerfil(p){
   PERFIL = p;
   Object.assign(AV, colorDe(p));     // Muvi toma el color del perfil
+  if (calPendiente) { p.cal = calPendiente; calPendiente = null; guardarPerfiles(); }
   CAL = p.cal || null;
   save("perfilActual", p.id);
 }
 
 // Lo llama calibrar.js al terminar: el ajuste queda guardado en el perfil
 function guardarCalibracion(cal){
-  if (!PERFIL) return;
+  if (!PERFIL) { calPendiente = cal; return; }
   PERFIL.cal = cal; guardarPerfiles();
 }
 
@@ -40,14 +43,20 @@ function guardarRecord(juego, puntos){
   PERFIL.records ??= {}; PERFIL.records[juego] = puntos; guardarPerfiles();
 }
 
+// Empezar (al abrir y con «Cambiar jugadora»): primero se mide a quien está delante, luego dice quién es
+function empezarSesion(){
+  PERFIL = null; calPendiente = null;
+  scene = calibrar(() => quienJuega());
+}
+
 // Pantalla «¿Quién juega?»
 function quienJuega(){
   const n = PERFILES.length, cols = Math.min(MAX_PERFILES, n + (n < MAX_PERFILES ? 1 : 0));
   const w = .2, gap = .03, x0 = .5 - (cols*w + (cols-1)*gap)/2;
   const btns = PERFILES.map((p, i) => BTN(x0 + i*(w+gap), .35, p.color, () => {
-      usarPerfil(p);
-      scene = p.cal ? menu() : calibrar(() => menu());      // si nunca se midió, se mide ahora
-    }, colorDe(p).body, w, .32, { size:.055, sub: p.cal ? "Lista para jugar" : "Sin medir" }));
+      usarPerfil(p);                                     // se queda con la medida que se acaba de hacer
+      scene = CAL ? menu() : calibrar(() => menu());     // si no hay ninguna, se mide ahora
+    }, colorDe(p).body, w, .32, { size:.055 }));
   if (n < MAX_PERFILES) btns.push(BTN(x0 + n*(w+gap), .35, "+ Nueva", () => { scene = nuevoPerfil(); }, "#c9d1f0", w, .32, { size:.055, sub:"Elige color" }));
   return { draw(now){
     drawBg("menu", now); drawSkeleton(null, .4);
@@ -65,7 +74,7 @@ function nuevoPerfil(){
   const btns = libres.map((c, i) => BTN(.08 + (i%3)*(w+.04), .3 + Math.floor(i/3)*(h+.05), c.name, () => {
       const p = { id: "p" + Date.now(), color: c.name, cal: null, records: {} };
       PERFILES.push(p); guardarPerfiles(); usarPerfil(p);
-      scene = calibrar(() => menu());
+      scene = CAL ? menu() : calibrar(() => menu());
     }, c.body, w, h, { size:.06 }));
   btns.push(BTN(.37, .82, "Volver", () => { scene = quienJuega(); }, "#8a94c7", .26, .12));
   return { draw(now){
@@ -80,7 +89,7 @@ function borrarPerfil(){
   const btns = [
     BTN(.2, .55, "Sí, borrar", () => {
       PERFILES = PERFILES.filter(p => p !== PERFIL); guardarPerfiles();
-      PERFIL = null; CAL = null; scene = quienJuega();
+      empezarSesion();
     }, "#ff4d6d"),
     BTN(.54, .55, "No", () => { scene = settings(); }, "#3ddc97"),
   ];
@@ -93,4 +102,5 @@ function borrarPerfil(){
 }
 
 // Al abrir la app se recuerda quién jugó la última vez
-try { const id = localStorage.getItem("perfilActual"); const p = PERFILES.find(q => q.id === id); if (p) usarPerfil(p); } catch {}
+// (el color de Muvi del último perfil se usa ya en la pantalla de medir)
+try { const id = localStorage.getItem("perfilActual"); const p = PERFILES.find(q => q.id === id); if (p) Object.assign(AV, colorDe(p)); } catch {}

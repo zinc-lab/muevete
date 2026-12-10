@@ -98,4 +98,4 @@ Los movimientos los detecta `core/acciones.js` y significan lo mismo en todos lo
 
 ## 6. Jugadoras y calibración
 
-Al empezar se elige jugadora en «¿Quién juega?» (`core/perfiles.js`). Cada perfil guarda su color de Muvi, sus récords y su calibración. La pantalla «Colócate» mide la postura de pie y el alcance de los brazos (`CAL`). Desde entonces `body` está ajustado para que con los brazos estirados se llegue a los bordes de la pantalla. Un juego no tiene que hacer nada: basta con usar `body` y `handsList()`.
+Al empezar (y con «Cambiar jugadora») primero se mide a quien está delante, y después dice quién es en «¿Quién juega?» (`core/perfiles.js`, `empezarSesion()`). La medida nueva se guarda en esa jugadora. Cada perfil guarda su color de Muvi, sus récords y su última calibración. La pantalla «Colócate» mide la postura de pie y el alcance de los brazos (`CAL`). Desde entonces `body` está ajustado para que con los brazos estirados se llegue a los bordes de la pantalla. Un juego no tiene que hacer nada: basta con usar `body` y `handsList()`.

@@ -15,7 +15,7 @@ function loop(now){
   requestAnimationFrame(loop);
 }
 function start(m){
-  mode = m; scene = quienJuega();   // se elige jugadora; si es nueva o no está medida, se calibra
+  mode = m; empezarSesion();   // primero se mide a quien está delante y luego elige quién es
   $("setup").classList.add("hidden");
   const help = $("help"); help.classList.remove("hidden");
   help.textContent = m === "sim"
