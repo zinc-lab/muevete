@@ -429,7 +429,7 @@ function goFullscreen(){
   el.requestFullscreen?.({ navigationUI:"hide" }).then(() => screen.orientation?.lock?.("landscape").catch(() => {})).catch(() => {});
 }
 // Si se sale de pantalla completa, un toque en el juego la recupera
-cv.addEventListener("pointerdown", goFullscreen);
+document.addEventListener("pointerdown", goFullscreen);
 $("btnCams").onclick = listCameras;
 $("btnSim").onclick = () => { goFullscreen(); start("sim"); };
 $("btnCam").onclick = async () => {
