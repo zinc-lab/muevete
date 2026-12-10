@@ -5,6 +5,7 @@
 // Llegan barreras: una barra alta (agáchate) o un muro con un hueco (ponte en el hueco).
 const BLOQUE_ANCHO = .7;     // ancho del bloque respecto a un tercio de pantalla
 const MARGEN_CHOQUE = .75;   // < 1 = más permisivo: rozar el borde del bloque no cuenta como choque
+const MUVI_ESCALA = .55;     // tamaño de Muvi en este juego (1 = normal)
 
 function gameDodge(){
   return withCountdown("Esquiva", "Barra roja: agáchate. Bloque azul: apártate a un lado.", (t0) => {
@@ -21,19 +22,26 @@ function gameDodge(){
       // Centro del cuerpo en pantalla (hombros), para el choque con los bloques
       const cx = body && vis(LSH) && vis(RSH) ? (body[LSH].x + body[RSH].x)/2 : null;
       const ducking = ACC.agachado;          // acciones.js
-      drawBg("dodge", now); drawSkeleton(ducking ? "#3ddc97" : null);
+      drawBg("dodge", now);
+      // Muvi en pequeño, abajo y medio transparente, para que se vean llegar los bloques.
+      // Se encoge hacia su propio sitio en el suelo, así sigue en su carril.
+      if (cx !== null) { ctx.save(); ctx.translate(cx*W, H); ctx.scale(MUVI_ESCALA, MUVI_ESCALA); ctx.translate(-cx*W, -H); }
+      drawSkeleton(ducking ? "#3ddc97" : null, .55);
+      if (cx !== null) ctx.restore();
       for (const w of walls) {
         const k = (now - w.t)/w.dur;            // 0 lejos, 1 llega a ti
         const s = .15 + .85*k*k;                // tamaño en perspectiva
-        ctx.globalAlpha = clamp(.25 + k, 0, .85);
+        ctx.globalAlpha = clamp(.6 + k, 0, 1);   // visibles desde lejos
         if (w.type === "duck") {
           const y = .5 - .5*s*.55;              // barra a la altura de la cabeza
-          ctx.fillStyle = "#ff4d6d"; ctx.fillRect((.5-s/2)*W, (y-.04*s)*H, s*W, .08*s*H);
+          ctx.fillStyle = "#ff4d6d"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3*DPR;
+          ctx.fillRect((.5-s/2)*W, (y-.04*s)*H, s*W, .08*s*H); ctx.strokeRect((.5-s/2)*W, (y-.04*s)*H, s*W, .08*s*H);
           if (k > .3) { ctx.globalAlpha = 1; text("¡AGÁCHATE!", .5, .9, .05, "#ff4d6d"); }
         } else {
           // Un solo bloque, más estrecho que un carril (ocupa el 70 %)
           const bw = s/3*BLOQUE_ANCHO, bx = .5 - s/2 + (w.lane + .5)*s/3;
-          ctx.fillStyle = "#5ab4ff"; ctx.beginPath(); ctx.roundRect((bx - bw/2)*W, (.5 - s/2)*H, bw*W, s*H, .02*H); ctx.fill();
+          ctx.fillStyle = "#5ab4ff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3*DPR;
+          ctx.beginPath(); ctx.roundRect((bx - bw/2)*W, (.5 - s/2)*H, bw*W, s*H, .02*H); ctx.fill(); ctx.stroke();
           if (k > .3) { ctx.globalAlpha = 1; text(w.lane === 0 ? "→" : w.lane === 2 ? "←" : "← →", bx, .9, .07, "#5ab4ff"); }
         }
         ctx.globalAlpha = 1;
