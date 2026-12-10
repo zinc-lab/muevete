@@ -80,14 +80,40 @@ function simBody(){
   return p;
 }
 
-let rawBody = null;        // puntos tal cual los ve la cámara (sin el ajuste de alcance)
+// ---------- Suavizado anti-temblor ----------
+// La cámara da cada punto con un pequeño temblor. Este filtro ("One Euro") lo suaviza mucho
+// cuando estás quieta y poco cuando te mueves rápido, para que Muvi no tiemble ni vaya con retraso.
+// Más suave: bajar minCutoff. Más rápido al moverse: subir beta.
+const SUAVIZADO = [
+  { name:"Bajo",   minCutoff:3.0, beta:8 },
+  { name:"Normal", minCutoff:1.0, beta:6 },
+  { name:"Alto",   minCutoff:0.4, beta:4 },
+];
+let suaveIdx = 1;
+try { suaveIdx = Math.max(0, Math.min(2, +(localStorage.getItem("suaveIdx") ?? 1))); } catch {}
+function filtroEuro(){
+  let x = null, dx = 0, t0 = 0;
+  const alpha = (cutoff, dt) => { const r = 2*Math.PI*cutoff*dt; return r/(r+1); };
+  return (v, t) => {
+    if (x === null || t - t0 > 500) { x = v; dx = 0; t0 = t; return v; }   // primer dato o te perdió de vista
+    const dt = Math.max(.001, (t - t0)/1000); t0 = t;
+    const { minCutoff, beta } = SUAVIZADO[suaveIdx];
+    dx += alpha(1, dt) * ((v - x)/dt - dx);
+    x += alpha(minCutoff + beta*Math.abs(dx), dt) * (v - x);
+    return x;
+  };
+}
+const filtros = Array.from({ length:33 }, () => ({ x:filtroEuro(), y:filtroEuro() }));
+const suavizar = (pts, t) => pts.map((q, i) => ({ x: filtros[i].x(q.x, t), y: filtros[i].y(q.y, t), v: q.v }));
+
+let rawBody = null;        // puntos tal cual los ve la cámara (sin el ajuste de alcance), ya suavizados
 function readBody(now){
   if (mode === "sim") { rawBody = simBody(); body = rawBody.map(mapPoint); return; }
   if (mode === "cam" && landmarker && video.readyState >= 2 && video.currentTime !== lastVT) {
     lastVT = video.currentTime;
     const r = landmarker.detectForVideo(video, now);
     const lm = r.landmarks && r.landmarks[0];
-    rawBody = lm ? lm.map(q => ({ x:1-q.x, y:q.y, v:q.visibility ?? 1 })) : null;
+    rawBody = lm ? suavizar(lm.map(q => ({ x:1-q.x, y:q.y, v:q.visibility ?? 1 })), now) : null;
     body = rawBody ? rawBody.map(mapPoint) : null;   // mapPoint (calibrar.js) adapta la pantalla a tu alcance
   }
 }

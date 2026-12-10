@@ -75,15 +75,18 @@ function menu(){
 
 function settings(){
   const camLabel = () => showCam ? "Imagen real: sí" : "Imagen real: no";
-  const holdLabel = () => `Tiempo para elegir: ${HOLD_OPTIONS[holdIdx][0]}`;
+  const holdLabel = () => `Elegir: ${HOLD_OPTIONS[holdIdx][0]}`;
   const bCam = BTN(.2, .25, camLabel(), () => { showCam = !showCam; bCam.label = camLabel(); save("showCam", showCam ? "1" : "0"); }, "#3ddc97", .6, .15);
   const bHold = BTN(.2, .42, holdLabel(), () => { holdIdx = (holdIdx + 1) % 3; HOLD_MS = HOLD_OPTIONS[holdIdx][1];
     bHold.label = holdLabel(); save("holdIdx", holdIdx); }, "#ffd23f", .6, .15);
-  const btns = [bCam, bHold,
+  const suaveLabel = () => `Suavizado: ${SUAVIZADO[suaveIdx].name}`;
+  const bSuave = BTN(.52, .42, suaveLabel(), () => { suaveIdx = (suaveIdx + 1) % 3; bSuave.label = suaveLabel(); save("suaveIdx", suaveIdx); }, "#4dabff", .28, .14);
+  bHold.x = .2; bHold.w = .28; bHold.h = .14;
+  const btns = [bCam, bHold, bSuave,
     BTN(.2, .6, "Volver a medir", () => { scene = calibrar(() => settings()); }, "#b68cff", .28, .14),
     BTN(.52, .6, "Borrar jugadora", () => { scene = borrarPerfil(); }, "#ff4d6d", .28, .14),
     BTN(.37, .8, "Volver", () => { scene = menu(); }, "#5ab4ff", .26, .13)];
-  if (!PERFIL) btns.splice(2, 2);
+  if (!PERFIL) btns.splice(3, 2);
   return { draw(now){
     drawBg("menu", now); drawSkeleton(null, .45);
     text("Ajustes", .5, .12, .08, "#ffd23f");

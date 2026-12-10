@@ -41,6 +41,7 @@ Ayudas:
 - `handVis(i)`: lo mismo con una exigencia mayor, que descarta manos escondidas.
 - `handsList()`: las manos visibles, como lista de puntos.
 - `rawBody`: los puntos sin el ajuste de alcance. Casi nunca hace falta.
+- Todos los puntos llegan ya suavizados contra temblores (filtro «One Euro» en `core/motor.js`, con nivel elegible en Ajustes).
 
 **Medida útil:** el ancho de hombros, `Math.abs(body[RSH].x - body[LSH].x)`, sirve como «regla» para que los umbrales se adapten al tamaño de cada persona. No hay que usar números fijos de pantalla para detectar posturas.
 
