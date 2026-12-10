@@ -54,7 +54,7 @@ Los movimientos los detecta `core/acciones.js` y significan lo mismo en todos lo
 | Agacharse | `ACC.agachado`, `ACC.evento("agacharse")` | La cabeza baja 0,7 anchos de hombros respecto a estar de pie |
 | Saltar | `ACC.enElAire`, `ACC.evento("salto")` | Los hombros suben 0,3 anchos de hombros respecto a estar de pie |
 | Inclinarse | `ACC.inclinacion` (-1, 0, 1) | La cabeza se aparta 0,45 anchos de hombros del centro de los hombros |
-| Moverse de lado | `ACC.carril` (0, 1, 2) | Tercio de la pantalla donde están los hombros |
+| Moverse de lado | `ACC.carril` (0, 1, 2) | Tercio de la pantalla donde están los hombros (Esquiva usa además la posición exacta con margen) |
 | Brazos arriba | `ACC.brazosArriba` | Las dos manos por encima de la nariz |
 | Correr en el sitio | `ACC.evento("paso")`, `ACC.pasos`, `ACC.ritmo` | Rodillas que suben por turnos; si no se ven, manos que suben y bajan por turnos |
 | Tocar con la mano | `handsList()` | La mano entra en el radio de un objeto (cada juego decide el radio) |
