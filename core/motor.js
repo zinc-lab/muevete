@@ -34,8 +34,21 @@ async function listCameras(){
     const s = await navigator.mediaDevices.getUserMedia({ video:true }); s.getTracks().forEach(t=>t.stop());
     const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
     const sel = $("cam"); sel.innerHTML = "";
-    devs.forEach((d,i) => { const o = document.createElement("option"); o.value = d.deviceId; o.textContent = d.label || `Cámara ${i+1}`;
-      if (/droid|iriun|ivcam|virtual|obs/i.test(d.label)) o.selected = true; sel.appendChild(o); });
+    // Nombres normales en vez de «camera2 1, facing front»: Cámara frontal, Cámara trasera, Cámara trasera 2...
+    const tipo = (l) => /front|user|frontal|delantera/i.test(l) ? "Cámara frontal"
+      : /back|rear|environment|trasera/i.test(l) ? "Cámara trasera"
+      : /droid|iriun|ivcam|virtual|obs/i.test(l) ? "Cámara del móvil (por el PC)" : "Cámara";
+    const cuenta = {}, total = {};
+    devs.forEach(d => { const t = tipo(d.label); total[t] = (total[t] || 0) + 1; });
+    let elegida = null;
+    devs.forEach(d => { const o = document.createElement("option"), t = tipo(d.label);
+      cuenta[t] = (cuenta[t] || 0) + 1;
+      o.value = d.deviceId; o.textContent = total[t] > 1 && (cuenta[t] > 1 || t === "Cámara") ? `${t} ${cuenta[t]}` : t;
+      // Por defecto: la del móvil por el PC si la hay; si no, la frontal (la que mira a la jugadora)
+      if (!elegida && t === "Cámara del móvil (por el PC)") elegida = o;
+      if (!elegida && t === "Cámara frontal") elegida = o;
+      sel.appendChild(o); });
+    if (elegida) elegida.selected = true;
     say(`${devs.length} cámara(s) encontradas.`);
   } catch(e){ say("No se pudo acceder a la cámara: " + e.message); }
 }
