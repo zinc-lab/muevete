@@ -42,8 +42,7 @@ function holdButtons(btns, now, soloCerca = false){
     const k = b.t0 ? clamp((now-b.t0)/HOLD_MS, 0, 1) : 0;
     roundRect(b.x, b.y, b.w, b.h, .02); ctx.fillStyle = over ? "#2e3a70" : "#1a2142"; ctx.fill();
     ctx.lineWidth = 4*DPR; ctx.strokeStyle = b.color || "#5ab4ff"; ctx.stroke();
-    if (k > 0) { ctx.save(); ctx.clip(); ctx.fillStyle = (b.color||"#5ab4ff")+"55";
-      ctx.fillRect(b.x*W, b.y*H, b.w*W*k, b.h*H); ctx.restore(); }
+    // (la carga se ve solo en el anillo de la mano; el botón solo se ilumina)
     text(b.label, b.x+b.w/2, b.y+b.h*(b.sub ? .38 : .5), b.size || .05, "#f4f6ff", "center", b.w*.9);
     if (b.sub) text(b.sub, b.x+b.w/2, b.y+b.h*.72, .03, "#c9d1f0", "center", b.w*.9);
     if (k >= 1) { b.t0 = null; b.onPick(); return true; }
