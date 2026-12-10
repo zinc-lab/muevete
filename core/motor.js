@@ -48,12 +48,16 @@ async function listCameras(){
       if (!elegida && t === "Cámara del móvil (por el PC)") elegida = o;
       if (!elegida && t === "Cámara frontal") elegida = o;
       sel.appendChild(o); });
-    if (elegida) elegida.selected = true;
+    // Si ya elegiste una cámara otra vez, se usa esa (la que de verdad te mira)
+    const guardada = localStorage.getItem("camara");
+    const previa = [...sel.options].find(o => o.value === guardada);
+    if (previa) previa.selected = true; else if (elegida) elegida.selected = true;
     say(`${devs.length} cámara(s) encontradas.`);
   } catch(e){ say("No se pudo acceder a la cámara: " + e.message); }
 }
 async function startCamera(){
   const id = $("cam").value;
+  if (id) save("camara", id);
   const st = await navigator.mediaDevices.getUserMedia({ audio:false,
     video:{ deviceId: id ? { exact:id } : undefined, width:{ ideal:1280 }, height:{ ideal:720 }, frameRate:{ ideal:30 } } });
   video.srcObject = st; await video.play();

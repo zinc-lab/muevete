@@ -42,6 +42,11 @@ function dibujarEncuadre(now){
   ctx.save(); if (enJuego) ctx.globalAlpha = .75;
   ctx.fillStyle = "rgba(5,8,20,.7)"; ctx.strokeStyle = color; ctx.lineWidth = 2*DPR;
   ctx.beginPath(); ctx.roundRect(x, y, w, h, .015*H); ctx.fill(); ctx.stroke();
+  // En los menús se ve también, muy tenue, lo que ve la cámara: así se nota si apunta a otro sitio
+  if (!enJuego && mode === "cam" && video.readyState >= 2) {
+    ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, .015*H); ctx.clip();
+    ctx.globalAlpha = .45; ctx.translate(x + w, y); ctx.scale(-1, 1); ctx.drawImage(video, 0, 0, w, h); ctx.restore();
+  }
   // Silueta con los puntos de la cámara (sin el ajuste de alcance)
   const b = crudo;
   if (b) {
