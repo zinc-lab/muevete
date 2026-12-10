@@ -80,13 +80,15 @@ function simBody(){
   return p;
 }
 
+let rawBody = null;        // puntos tal cual los ve la cámara (sin el ajuste de alcance)
 function readBody(now){
-  if (mode === "sim") { body = simBody(); return; }
+  if (mode === "sim") { rawBody = simBody(); body = rawBody.map(mapPoint); return; }
   if (mode === "cam" && landmarker && video.readyState >= 2 && video.currentTime !== lastVT) {
     lastVT = video.currentTime;
     const r = landmarker.detectForVideo(video, now);
     const lm = r.landmarks && r.landmarks[0];
-    body = lm ? lm.map(q => ({ x:1-q.x, y:q.y, v:q.visibility ?? 1 })) : null;
+    rawBody = lm ? lm.map(q => ({ x:1-q.x, y:q.y, v:q.visibility ?? 1 })) : null;
+    body = rawBody ? rawBody.map(mapPoint) : null;   // mapPoint (calibrar.js) adapta la pantalla a tu alcance
   }
 }
 const vis = (i) => body && body[i] && body[i].v > .4;

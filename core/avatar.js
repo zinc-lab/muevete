@@ -11,7 +11,8 @@ function drawSkeleton(hl=null, alpha=1){
   const ok = (i) => vis(i);
   if (!ok(LSH) || !ok(RSH)) return;
   const ls = P(LSH), rs = P(RSH);
-  const sw = Math.max(Math.hypot(ls.x-rs.x, ls.y-rs.y), .06*H);
+  // Con el ajuste de alcance la imagen se amplía: el robot se adelgaza para no tapar el juego
+  const sw = Math.max(Math.hypot(ls.x-rs.x, ls.y-rs.y), .06*H) * (CAL ? .65 : 1);
   const limbW = sw*.32;
   ctx.save(); ctx.globalAlpha = alpha; ctx.lineCap = "round"; ctx.lineJoin = "round";
   const outline = hl || AV.dark;

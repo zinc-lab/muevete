@@ -62,7 +62,8 @@ function menu(){
   const games = JUEGOS;
   const btns = games.map((g,i) => ({ x:.06 + (i%2)*.46, y:.21 + Math.floor(i/2)*.3, w:.42, h:.26, label:g.label, sub:g.sub,
     color:g.color, size:.07, onPick: () => { scene = play(g.make); } }));
-  btns.push(BTN(.37, .8, "Ajustes", () => { scene = settings(); }, "#8a94c7", .26, .12));
+  btns.push(BTN(.2, .8, "Cambiar jugador", () => { scene = calibrar(); }, "#3ddc97", .28, .12));
+  btns.push(BTN(.52, .8, "Ajustes", () => { scene = settings(); }, "#8a94c7", .28, .12));
   return { draw(now){
     drawBg("menu", now); drawSkeleton(null, .45);
     text("Muévete", .5, .09, .08, "#ffd23f");

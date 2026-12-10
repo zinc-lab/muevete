@@ -14,7 +14,7 @@ function loop(now){
   requestAnimationFrame(loop);
 }
 function start(m){
-  mode = m; scene = menu();
+  mode = m; scene = calibrar();   // siempre se empieza detectando al jugador
   $("setup").classList.add("hidden");
   const help = $("help"); help.classList.remove("hidden");
   help.textContent = m === "sim"
