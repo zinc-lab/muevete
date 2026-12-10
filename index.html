@@ -56,7 +56,7 @@
 const MP_VERSION = "1.3.0";
 const MP_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
-const HOLD_MS = 1300;     // tiempo con la mano encima para pulsar un botón
+const HOLD_MS = 2500;     // tiempo con la mano encima para pulsar un botón
 const ROUND_S = 60;
 
 // Índices de MediaPipe Pose
@@ -147,21 +147,123 @@ function pointer(){ const h = handsList(); return h.length ? h.reduce((a,b) => a
 
 // =================== Dibujo común ===================
 function drawCamera(alpha=.4){
-  if (mode !== "cam" || video.readyState < 2) return;
+  if (!showCam || mode !== "cam" || video.readyState < 2) return;
   ctx.save(); ctx.translate(W,0); ctx.scale(-1,1);
   const vr = video.videoWidth/video.videoHeight, cr = W/H;
   let sw = video.videoWidth, sh = video.videoHeight, sx = 0, sy = 0;
   if (vr > cr) { sw = sh*cr; sx = (video.videoWidth-sw)/2; } else { sh = sw/cr; sy = (video.videoHeight-sh)/2; }
   ctx.globalAlpha = alpha; ctx.drawImage(video, sx, sy, sw, sh, 0, 0, W, H); ctx.restore(); ctx.globalAlpha = 1;
 }
-function drawSkeleton(color="rgba(90,180,255,.85)"){
+// ---------- Avatar: "Muvi", un robotito que copia tus movimientos ----------
+let showCam = false;
+try { showCam = localStorage.getItem("showCam") === "1"; } catch {}
+const AV = { body:"#39c6b0", dark:"#1f8f7e", light:"#8ff0df", face:"#0d1b2a", eye:"#ffffff" };
+function drawSkeleton(hl=null, alpha=1){
   if (!body) return;
-  ctx.strokeStyle = color; ctx.lineWidth = 7*DPR; ctx.lineCap = "round";
-  for (const [a,b] of LINKS) { if (!vis(a)||!vis(b)) continue;
-    ctx.beginPath(); ctx.moveTo(body[a].x*W, body[a].y*H); ctx.lineTo(body[b].x*W, body[b].y*H); ctx.stroke(); }
-  if (vis(NOSE)) { ctx.beginPath(); ctx.arc(body[NOSE].x*W, body[NOSE].y*H, .045*H, 0, 7); ctx.stroke(); }
+  const P = (i) => ({ x: body[i].x*W, y: body[i].y*H });
+  const ok = (i) => vis(i);
+  if (!ok(LSH) || !ok(RSH)) return;
+  const ls = P(LSH), rs = P(RSH);
+  const sw = Math.max(Math.hypot(ls.x-rs.x, ls.y-rs.y), .06*H);
+  const limbW = sw*.32;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  const outline = hl || AV.dark;
+  const limb = (a, b, w) => { if (!ok(a) || !ok(b)) return; const p = P(a), q = P(b);
+    ctx.strokeStyle = outline; ctx.lineWidth = w + 6*DPR; ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(q.x,q.y); ctx.stroke();
+    ctx.strokeStyle = AV.body; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(q.x,q.y); ctx.stroke(); };
+  // Piernas detrás del cuerpo
+  limb(LHIP, LKN, limbW*1.1); limb(LKN, LANK, limbW); limb(RHIP, RKN, limbW*1.1); limb(RKN, RANK, limbW);
+  for (const a of [LANK, RANK]) if (ok(a)) { const f = P(a);
+    ctx.fillStyle = outline; ctx.beginPath(); ctx.ellipse(f.x, f.y+limbW*.2, limbW*.9, limbW*.55, 0, 0, 7); ctx.fill(); }
+  // Cuerpo
+  const hipsOk = ok(LHIP) && ok(RHIP);
+  const lh = hipsOk ? P(LHIP) : { x: ls.x, y: ls.y + sw*1.4 }, rh = hipsOk ? P(RHIP) : { x: rs.x, y: rs.y + sw*1.4 };
+  const pad = sw*.18;
+  ctx.fillStyle = AV.body; ctx.strokeStyle = outline; ctx.lineWidth = pad + 6*DPR;
+  ctx.beginPath(); ctx.moveTo(ls.x, ls.y); ctx.lineTo(rs.x, rs.y); ctx.lineTo(rh.x, rh.y); ctx.lineTo(lh.x, lh.y); ctx.closePath();
+  ctx.stroke(); ctx.lineWidth = pad; ctx.strokeStyle = AV.body; ctx.stroke(); ctx.fill();
+  // Panel del pecho con luz
+  const cx = (ls.x+rs.x+lh.x+rh.x)/4, cy = (ls.y+rs.y)/2*.6 + (lh.y+rh.y)/2*.4;
+  ctx.fillStyle = AV.light; ctx.beginPath(); ctx.arc(cx, cy, sw*.16, 0, 7); ctx.fill();
+  ctx.fillStyle = hl || "#ffd23f"; ctx.beginPath(); ctx.arc(cx, cy, sw*.08, 0, 7); ctx.fill();
+  // Brazos delante
+  limb(LSH, LEL, limbW); limb(LEL, LWR, limbW*.9); limb(RSH, REL, limbW); limb(REL, RWR, limbW*.9);
+  for (const w of [LWR, RWR]) if (ok(w)) { const h = P(w);
+    ctx.fillStyle = outline; ctx.beginPath(); ctx.arc(h.x, h.y, limbW*.8, 0, 7); ctx.fill();
+    ctx.fillStyle = AV.light; ctx.beginPath(); ctx.arc(h.x, h.y, limbW*.55, 0, 7); ctx.fill(); }
+  // Cabeza: centrada sobre la nariz, inclinada según los hombros
+  const nose = ok(NOSE) ? P(NOSE) : { x:(ls.x+rs.x)/2, y:(ls.y+rs.y)/2 - sw*.9 };
+  const hr = sw*.55, tilt = Math.atan2(rs.y-ls.y, rs.x-ls.x);
+  ctx.translate(nose.x, nose.y - hr*.15); ctx.rotate(tilt);
+  ctx.strokeStyle = outline; ctx.lineWidth = 4*DPR;
+  ctx.beginPath(); ctx.moveTo(0, -hr); ctx.lineTo(0, -hr*1.45); ctx.stroke();
+  ctx.fillStyle = hl || "#ff4d6d"; ctx.beginPath(); ctx.arc(0, -hr*1.5, hr*.14, 0, 7); ctx.fill();
+  ctx.fillStyle = AV.body; ctx.lineWidth = 6*DPR;
+  ctx.beginPath(); ctx.roundRect(-hr, -hr, hr*2, hr*1.8, hr*.55); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = AV.face; ctx.beginPath(); ctx.roundRect(-hr*.75, -hr*.7, hr*1.5, hr*1.1, hr*.4); ctx.fill();
+  const blink = (performance.now() % 3800) < 140;
+  ctx.fillStyle = AV.eye;
+  for (const ex of [-.32, .32]) {
+    if (blink) ctx.fillRect(ex*hr - hr*.13, -hr*.2, hr*.26, hr*.06);
+    else { ctx.beginPath(); ctx.arc(ex*hr, -hr*.18, hr*.13, 0, 7); ctx.fill(); } }
+  ctx.strokeStyle = AV.light; ctx.lineWidth = 3*DPR; ctx.beginPath(); ctx.arc(0, hr*.05, hr*.22, .2*Math.PI, .8*Math.PI); ctx.stroke();
+  ctx.restore();
 }
-// Tamaño de letra relativo a la pantalla; en vertical se reduce para que quepa a lo ancho
+
+// ---------- Fondos ilustrados ----------
+const bgCache = {};
+function bgLayer(kind){
+  const key = kind + W + "x" + H;
+  if (bgCache[key]) return bgCache[key];
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  const grad = (stops) => { const l = g.createLinearGradient(0, 0, 0, H); stops.forEach(([o, col]) => l.addColorStop(o, col)); return l; };
+  const hills = (y, amp, col, seed) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, H);
+    for (let x = 0; x <= W; x += W/40) g.lineTo(x, y*H + Math.sin(x/W*6 + seed)*amp*H + Math.sin(x/W*15 + seed*2)*amp*.4*H);
+    g.lineTo(W, H); g.fill(); };
+  if (kind === "stars" || kind === "menu") {
+    g.fillStyle = grad([[0, "#0b1a4a"], [.6, "#3b2a6e"], [1, "#6b3a73"]]); g.fillRect(0, 0, W, H);
+    g.fillStyle = "#fff6d6"; g.beginPath(); g.arc(W*.82, H*.2, H*.07, 0, 7); g.fill();
+    hills(.78, .04, "#2a1f55", 1); hills(.86, .03, "#1a1440", 3);
+  } else if (kind === "dodge") {
+    g.fillStyle = grad([[0, "#12062b"], [.5, "#2b0f4d"], [1, "#12062b"]]); g.fillRect(0, 0, W, H);
+    g.strokeStyle = "rgba(255,77,170,.55)"; g.lineWidth = 2*DPR;
+    for (let i = -10; i <= 10; i++) { g.beginPath(); g.moveTo(W/2, H*.5); g.lineTo(W/2 + i*W*.15, H); g.stroke();
+      g.globalAlpha = .4; g.beginPath(); g.moveTo(W/2, H*.5); g.lineTo(W/2 + i*W*.15, 0); g.stroke(); g.globalAlpha = 1; }
+    for (let k = 1; k < 9; k++) { const y = H*.5 + H*.5*Math.pow(k/8, 2); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  } else if (kind === "poses") {
+    g.fillStyle = grad([[0, "#3a1d14"], [1, "#6e3a22"]]); g.fillRect(0, 0, W, H);
+    g.fillStyle = "#8b1e2d";
+    for (const side of [0, 1]) { const x0 = side ? W : 0, d = side ? -1 : 1; g.beginPath();
+      g.moveTo(x0, 0); g.lineTo(x0 + d*W*.16, 0); g.quadraticCurveTo(x0 + d*W*.08, H*.5, x0 + d*W*.12, H); g.lineTo(x0, H); g.fill(); }
+    g.fillStyle = "#b02a3d"; g.fillRect(0, 0, W, H*.06);
+    g.fillStyle = "#2a1610"; g.fillRect(0, H*.9, W, H*.1);
+    const spot = g.createRadialGradient(W/2, H*.88, 0, W/2, H*.88, W*.3);
+    spot.addColorStop(0, "rgba(255,236,170,.45)"); spot.addColorStop(1, "rgba(255,236,170,0)");
+    g.fillStyle = spot; g.fillRect(0, 0, W, H);
+    g.fillStyle = "#d9c9a8"; g.beginPath(); g.ellipse(W/2, H*.93, W*.16, H*.035, 0, 0, 7); g.fill();
+  } else if (kind === "rocket") {
+    g.fillStyle = grad([[0, "#03040d"], [1, "#0d1838"]]); g.fillRect(0, 0, W, H);
+    g.fillStyle = "#c06a3a"; g.beginPath(); g.arc(W*.15, H*.25, H*.12, 0, 7); g.fill();
+    g.fillStyle = "rgba(0,0,0,.25)"; g.beginPath(); g.arc(W*.13, H*.22, H*.03, 0, 7); g.fill();
+    g.beginPath(); g.arc(W*.19, H*.3, H*.02, 0, 7); g.fill();
+    g.strokeStyle = "rgba(255,220,180,.5)"; g.lineWidth = 3*DPR; g.beginPath(); g.ellipse(W*.15, H*.25, H*.2, H*.04, -.3, 0, 7); g.stroke();
+  }
+  return bgCache[key] = c;
+}
+const twinkle = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random()*.7, p: Math.random()*6 }));
+function drawBg(kind, now){
+  ctx.drawImage(bgLayer(kind), 0, 0);
+  if (kind === "stars" || kind === "menu") {
+    ctx.fillStyle = "#fff";
+    for (const t of twinkle) { ctx.globalAlpha = .4 + .6*Math.abs(Math.sin(now/700 + t.p)); ctx.fillRect(t.x*W, t.y*H, 2*DPR, 2*DPR); }
+    ctx.globalAlpha = 1;
+  } else if (kind === "dodge") {
+    const k = (now/900) % 1; ctx.strokeStyle = "rgba(90,180,255,.6)"; ctx.lineWidth = 3*DPR;
+    const y = H*.5 + H*.5*k*k; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  if (showCam) drawCamera(.35);
+}
+
 function text(t, x, y, size, color="#f4f6ff", align="center", maxW=.92){
   const S = Math.min(H, W*.56);
   ctx.font = `800 ${size*S}px system-ui, sans-serif`; ctx.textAlign = align; ctx.textBaseline = "middle";
@@ -191,7 +293,13 @@ function holdButtons(btns, now){
     if (b.sub) text(b.sub, b.x+b.w/2, b.y+b.h*.72, .03, "#c9d1f0", "center", b.w*.9);
     if (k >= 1) { b.t0 = null; b.onPick(); return true; }
   }
-  if (p) { ctx.fillStyle = "#3ddc97"; ctx.beginPath(); ctx.arc(p.x*W, p.y*H, .03*H, 0, 7); ctx.fill(); }
+  if (p) {
+    // Cursor de la mano con anillo de carga
+    const act = btns.find(b => b.t0), k = act ? clamp((now - act.t0)/HOLD_MS, 0, 1) : 0, r = .045*H;
+    ctx.fillStyle = "#3ddc97"; ctx.beginPath(); ctx.arc(p.x*W, p.y*H, r*.45, 0, 7); ctx.fill();
+    ctx.lineWidth = 8*DPR; ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.beginPath(); ctx.arc(p.x*W, p.y*H, r, 0, 7); ctx.stroke();
+    if (k > 0) { ctx.strokeStyle = "#3ddc97"; ctx.beginPath(); ctx.arc(p.x*W, p.y*H, r, -Math.PI/2, -Math.PI/2 + k*2*Math.PI); ctx.stroke(); }
+  }
   return false;
 }
 
@@ -205,10 +313,15 @@ function menu(){
     { label:"Estatuas", sub:"Copia la postura a tiempo", color:"#3ddc97", make: gamePoses },
     { label:"Cohete", sub:"Corre en el sitio para subir", color:"#b68cff", make: gameRocket },
   ];
-  const btns = games.map((g,i) => ({ x:.06 + (i%2)*.46, y:.24 + Math.floor(i/2)*.34, w:.42, h:.28, label:g.label, sub:g.sub,
+  const btns = games.map((g,i) => ({ x:.06 + (i%2)*.46, y:.22 + Math.floor(i/2)*.31, w:.42, h:.26, label:g.label, sub:g.sub,
     color:g.color, size:.07, onPick: () => { scene = g.make(); } }));
+  const camBtn = { x:.36, y:.86, w:.28, h:.1, size:.035, color:"#8a94c7",
+    label: showCam ? "Imagen real: sí" : "Imagen real: no",
+    onPick: () => { showCam = !showCam; camBtn.label = showCam ? "Imagen real: sí" : "Imagen real: no";
+      try { localStorage.setItem("showCam", showCam ? "1" : "0"); } catch {} } };
+  btns.push(camBtn);
   return { draw(now){
-    drawCamera(.25); drawSkeleton("rgba(90,180,255,.35)");
+    drawBg("menu", now); drawSkeleton(null, .45);
     text("Muévete", .5, .1, .08, "#ffd23f");
     text("Levanta la mano y mantenla sobre un juego", .5, .17, .035, "#c9d1f0");
     holdButtons(btns, now);
@@ -223,7 +336,7 @@ function resultScreen(title, score, again){
   const best = Math.max(score, +(localStorage.getItem("best_"+title) || 0));
   localStorage.setItem("best_"+title, best);
   return { draw(now){
-    drawCamera(.2);
+    drawBg("menu", now);
     text(title, .5, .18, .06, "#c9d1f0");
     text(`${score} puntos`, .5, .32, .11, "#ffd23f");
     text(`Récord: ${best}`, .5, .45, .045);
@@ -232,12 +345,12 @@ function resultScreen(title, score, again){
 }
 
 // Cuenta atrás común antes de cada juego
-function withCountdown(name, howTo, run){
+function withCountdown(name, howTo, run, bgKind="menu"){
   const t0 = performance.now();
   let started = null;
   return { draw(now){
     const k = (now - t0)/1000;
-    if (k < 4) { drawCamera(.35); drawSkeleton(); text(name, .5, .3, .09, "#ffd23f"); text(howTo, .5, .42, .038);
+    if (k < 4) { drawBg(bgKind, now); drawSkeleton(); text(name, .5, .3, .09, "#ffd23f"); text(howTo, .5, .42, .038);
       text(String(Math.ceil(4-k)), .5, .62, .16); return; }
     started ??= run(now);
     started.draw(now);
@@ -260,7 +373,7 @@ function gameStars(){
           it.dead = true; score += it.bomb ? -3 : 1; fx.push({ x:it.x, y:it.y, t:now, good:!it.bomb }); break; }
         if (it.y > 1.1) it.dead = true; }
       items = items.filter(i => !i.dead); fx = fx.filter(f => now - f.t < 450);
-      drawCamera(); drawSkeleton();
+      drawBg("stars", now); drawSkeleton();
       for (const it of items) {
         const x = it.x*W, y = it.y*H, r = it.r*H;
         if (it.bomb) { ctx.fillStyle = "#ff4d6d"; ctx.beginPath(); ctx.arc(x, y, r*.85, 0, 7); ctx.fill(); text("✕", it.x, it.y, .04, "#111"); }
@@ -273,7 +386,7 @@ function gameStars(){
       hud(score, (end-now)/1000); noBodyWarning();
       if (now >= end) scene = resultScreen("Estrellas", score, gameStars);
     }};
-  });
+  }, "stars");
 }
 
 // ---------- 2. Esquiva ----------
@@ -291,7 +404,7 @@ function gameDodge(){
                                        : { type:"gap", hole:Math.floor(rand(0,3)), t:now, dur:1900 - prog*500 }); }
       const cx = body && vis(LSH) && vis(RSH) ? (body[LSH].x + body[RSH].x)/2 : null;
       const ducking = body && vis(NOSE) && baseNose != null && body[NOSE].y > baseNose + .1;
-      drawCamera(); drawSkeleton(ducking ? "rgba(61,220,151,.9)" : undefined);
+      drawBg("dodge", now); drawSkeleton(ducking ? "#3ddc97" : null);
       for (const w of walls) {
         const k = (now - w.t)/w.dur;            // 0 lejos, 1 llega a ti
         const s = .15 + .85*k*k;                // tamaño en perspectiva
@@ -319,7 +432,7 @@ function gameDodge(){
       hud(score, (end-now)/1000, "♥".repeat(Math.max(0,lives))); noBodyWarning();
       if (now >= end || lives <= 0) scene = resultScreen("Esquiva", score, gameDodge);
     }};
-  });
+  }, "dodge");
 }
 
 // ---------- 3. Estatuas ----------
@@ -343,10 +456,10 @@ function gamePoses(){
     next(t0);
     return { draw(now){
       const prog = 1 - (end-now)/(ROUND_S*1000), limit = 3200 - prog*1200;
-      drawCamera();
+      drawBg("poses", now);
       const need = [NOSE, LSH, RSH, LWR, RWR, LHIP, RHIP];
       const ok = body && need.every(i => body[i]) && !result && cur.test(body);
-      drawSkeleton(ok ? "rgba(61,220,151,.95)" : undefined);
+      drawSkeleton(ok ? "#3ddc97" : null);
       if (!result) {
         if (ok) { holdT ??= now; if (now - holdT > 500) { result = "ok"; resT = now; score += 1 + Math.round((limit - (now-curT))/1000); } }
         else holdT = null;
@@ -362,7 +475,7 @@ function gamePoses(){
       hud(score, (end-now)/1000); noBodyWarning();
       if (now >= end) scene = resultScreen("Estatuas", score, gamePoses);
     }};
-  });
+  }, "poses");
 }
 
 // ---------- 4. Cohete ----------
@@ -383,10 +496,10 @@ function gameRocket(){
       }
       vel = Math.max(0, vel - dt*4); alt += vel*dt*10;
       // Fondo espacial
-      ctx.fillStyle = "#070a18"; ctx.fillRect(0,0,W,H);
+      ctx.drawImage(bgLayer("rocket"), 0, 0);
       for (const s of stars) { s.y += vel*dt*.03*s.s; if (s.y > 1) { s.y = 0; s.x = rand(0,1); }
         ctx.fillStyle = "#cfd8ff"; ctx.fillRect(s.x*W, s.y*H, s.s*DPR*1.5, s.s*DPR*1.5); }
-      drawCamera(.18); drawSkeleton("rgba(90,180,255,.5)");
+      if (showCam) drawCamera(.25); drawSkeleton(null, .7);
       // Cohete
       const rx = .5*W, ry = (.62 - Math.min(vel,12)*.012)*H, sz = .09*H;
       ctx.fillStyle = "#e9ecff"; ctx.beginPath(); ctx.moveTo(rx, ry-sz); ctx.lineTo(rx+sz*.4, ry+sz*.3); ctx.lineTo(rx-sz*.4, ry+sz*.3); ctx.fill();
@@ -398,7 +511,7 @@ function gameRocket(){
       text(`${score} m`, .5, .88, .06, "#b68cff"); noBodyWarning();
       if (now >= end) scene = resultScreen("Cohete", score, gameRocket);
     }};
-  });
+  }, "rocket");
 }
 
 // =================== Bucle principal ===================
