@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muévete · juegos con el cuerpo</title>
+<style>
+  :root { --bg:#0b1020; --fg:#f4f6ff; --acc:#ffd23f; --bad:#ff4d6d; --ok:#3ddc97; --blue:#5ab4ff; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  video { display:none; }
+  #setup { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(5,8,20,.9); }
+  #setup .box { max-width:760px; padding:32px 40px; border-radius:20px; background:#151b33; }
+  h1 { margin:0 0 8px; font-size:clamp(30px,4vw,56px); color:var(--acc); }
+  p { font-size:clamp(15px,1.6vw,21px); line-height:1.45; margin:8px 0; }
+  select,button { font-size:20px; padding:10px 16px; border-radius:10px; border:0; }
+  select { width:100%; background:#232b4d; color:var(--fg); margin-top:10px; }
+  button { background:var(--acc); color:#111; font-weight:700; cursor:pointer; }
+  button.sec { background:#2e3760; color:var(--fg); }
+  .row { display:flex; gap:12px; margin-top:18px; flex-wrap:wrap; }
+  #status { margin-top:14px; font-size:16px; opacity:.85; min-height:1.4em; }
+  .hidden { display:none !important; }
+  #help { position:fixed; bottom:10px; left:16px; font-size:14px; opacity:.6; pointer-events:none; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="cv"></canvas>
+<div id="help" class="hidden"></div>
+
+<div id="setup">
+  <div class="box">
+    <h1>Muévete</h1>
+    <p>Juegos en los que tu cuerpo es el mando. Ponte a 2 o 3 metros de la cámara, de cuerpo entero.
+      En el menú, levanta una mano y mantenla sobre un juego para elegirlo.</p>
+    <select id="cam"><option value="">Pulsa «Buscar cámaras» y elige la del móvil</option></select>
+    <div class="row">
+      <button class="sec" id="btnCams">Buscar cámaras</button>
+      <button id="btnCam">Empezar con cámara</button>
+      <button class="sec" id="btnSim">Modo prueba (ratón y teclado)</button>
+    </div>
+    <div id="status"></div>
+  </div>
+</div>
+
+<script type="module">
+// =================== Configuración ===================
+const MP_VERSION = "1.3.0";
+const MP_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
+const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+const HOLD_MS = 1300;     // tiempo con la mano encima para pulsar un botón
+const ROUND_S = 60;
+
+// Índices de MediaPipe Pose
+const NOSE=0, LSH=11, RSH=12, LEL=13, REL=14, LWR=15, RWR=16, LHIP=23, RHIP=24, LKN=25, RKN=26, LANK=27, RANK=28;
+const LINKS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), video = $("video");
+let W=0, H=0, DPR=1;
+function resize(){ DPR = Math.min(devicePixelRatio||1, 1.5); W = cv.width = innerWidth*DPR; H = cv.height = innerHeight*DPR; }
+addEventListener("resize", resize); resize();
+const say = (t) => { $("status").textContent = t; };
+const rand = (a,b) => a + Math.random()*(b-a);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+
+// =================== Entrada: cámara o simulación ===================
+let mode = null, landmarker = null, lastVT = -1;
+let body = null;          // 33 puntos {x,y,v} en coordenadas 0..1, ya en espejo
+let mouse = { x:.5, y:.4 }, keys = {};
+addEventListener("pointermove", e => { mouse = { x:e.clientX/innerWidth, y:e.clientY/innerHeight }; });
+addEventListener("keydown", e => { keys[e.key.toLowerCase()] = true; if (e.key === "Escape") scene = menu(); });
+addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+
+async function listCameras(){
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video:true }); s.getTracks().forEach(t=>t.stop());
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+    const sel = $("cam"); sel.innerHTML = "";
+    devs.forEach((d,i) => { const o = document.createElement("option"); o.value = d.deviceId; o.textContent = d.label || `Cámara ${i+1}`;
+      if (/droid|iriun|ivcam|virtual|obs/i.test(d.label)) o.selected = true; sel.appendChild(o); });
+    say(`${devs.length} cámara(s) encontradas.`);
+  } catch(e){ say("No se pudo acceder a la cámara: " + e.message); }
+}
+async function startCamera(){
+  const id = $("cam").value;
+  const st = await navigator.mediaDevices.getUserMedia({ audio:false,
+    video:{ deviceId: id ? { exact:id } : undefined, width:{ ideal:1280 }, height:{ ideal:720 } } });
+  video.srcObject = st; await video.play();
+}
+async function loadPose(){
+  say("Cargando detector de pose (la primera vez tarda unos segundos)...");
+  const { PoseLandmarker, FilesetResolver } = await import(`${MP_BASE}/vision_bundle.mjs`);
+  const files = await FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
+  const o = (delegate) => ({ baseOptions:{ modelAssetPath:MODEL_URL, delegate }, runningMode:"VIDEO", numPoses:1 });
+  try { landmarker = await PoseLandmarker.createFromOptions(files, o("GPU")); }
+  catch { landmarker = await PoseLandmarker.createFromOptions(files, o("CPU")); }
+}
+
+// Esqueleto simulado para probar sin cámara:
+// ratón = cabeza · A = brazo izq. arriba · D = brazo der. arriba · S = brazos en cruz · espacio = alternar rodillas · C = agacharse
+let simKnee = 0, simSpaceWas = false;
+function simBody(){
+  const cx = mouse.x, crouch = keys["c"] ? .15 : 0, hy = clamp(mouse.y,.05,.6) + crouch;
+  const p = Array.from({length:33}, () => ({ x:cx, y:hy, v:1 }));
+  const sh = hy + .12, hip = sh + .25, kn = hip + .17, an = kn + .17;
+  const set = (i,x,y) => { p[i] = { x, y, v:1 }; };
+  set(NOSE, cx, hy); set(LSH, cx-.07, sh); set(RSH, cx+.07, sh); set(LHIP, cx-.05, hip); set(RHIP, cx+.05, hip);
+  const both = keys["s"];
+  const arm = (shI, elI, wrI, side, up) => {
+    const sx = p[shI].x;
+    if (both) { set(elI, sx+side*.1, sh); set(wrI, sx+side*.2, sh); }
+    else if (up) { set(elI, sx+side*.03, sh-.12); set(wrI, sx+side*.04, sh-.24); }
+    else { set(elI, sx+side*.02, sh+.12); set(wrI, sx+side*.03, sh+.23); }
+  };
+  arm(LSH, LEL, LWR, -1, keys["a"]); arm(RSH, REL, RWR, +1, keys["d"]);
+  if (keys[" "] && !simSpaceWas) simKnee = 1 - simKnee; simSpaceWas = !!keys[" "];
+  const lUp = keys[" "] && simKnee === 0, rUp = keys[" "] && simKnee === 1;
+  set(LKN, cx-.05, lUp ? hip-.02 : kn); set(RKN, cx+.05, rUp ? hip-.02 : kn);
+  set(LANK, cx-.05, lUp ? kn : an); set(RANK, cx+.05, rUp ? kn : an);
+  // En modo prueba, el ratón también es la mano derecha para el menú y Estrellas
+  if (!keys["a"] && !keys["d"] && !both) set(RWR, mouse.x, mouse.y);
+  return p;
+}
+
+function readBody(now){
+  if (mode === "sim") { body = simBody(); return; }
+  if (mode === "cam" && landmarker && video.readyState >= 2 && video.currentTime !== lastVT) {
+    lastVT = video.currentTime;
+    const r = landmarker.detectForVideo(video, now);
+    const lm = r.landmarks && r.landmarks[0];
+    body = lm ? lm.map(q => ({ x:1-q.x, y:q.y, v:q.visibility ?? 1 })) : null;
+  }
+}
+const vis = (i) => body && body[i] && body[i].v > .4;
+const handsList = () => body ? [LWR, RWR].filter(vis).map(i => body[i]) : [];
+// "Mano activa" para el menú: la más alta de las dos
+function pointer(){ const h = handsList(); return h.length ? h.reduce((a,b) => a.y < b.y ? a : b) : null; }
+
+// =================== Dibujo común ===================
+function drawCamera(alpha=.4){
+  if (mode !== "cam" || video.readyState < 2) return;
+  ctx.save(); ctx.translate(W,0); ctx.scale(-1,1);
+  const vr = video.videoWidth/video.videoHeight, cr = W/H;
+  let sw = video.videoWidth, sh = video.videoHeight, sx = 0, sy = 0;
+  if (vr > cr) { sw = sh*cr; sx = (video.videoWidth-sw)/2; } else { sh = sw/cr; sy = (video.videoHeight-sh)/2; }
+  ctx.globalAlpha = alpha; ctx.drawImage(video, sx, sy, sw, sh, 0, 0, W, H); ctx.restore(); ctx.globalAlpha = 1;
+}
+function drawSkeleton(color="rgba(90,180,255,.85)"){
+  if (!body) return;
+  ctx.strokeStyle = color; ctx.lineWidth = 7*DPR; ctx.lineCap = "round";
+  for (const [a,b] of LINKS) { if (!vis(a)||!vis(b)) continue;
+    ctx.beginPath(); ctx.moveTo(body[a].x*W, body[a].y*H); ctx.lineTo(body[b].x*W, body[b].y*H); ctx.stroke(); }
+  if (vis(NOSE)) { ctx.beginPath(); ctx.arc(body[NOSE].x*W, body[NOSE].y*H, .045*H, 0, 7); ctx.stroke(); }
+}
+function text(t, x, y, size, color="#f4f6ff", align="center"){
+  ctx.font = `800 ${size*H}px system-ui, sans-serif`; ctx.textAlign = align; ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillText(t, x*W+3*DPR, y*H+3*DPR);
+  ctx.fillStyle = color; ctx.fillText(t, x*W, y*H);
+}
+function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.roundRect(x*W, y*H, w*W, h*H, r*H); }
+function hud(score, timeLeft, extra=""){
+  text(`${score}`, .04, .07, .07, "#ffd23f", "left");
+  text(`${Math.max(0,Math.ceil(timeLeft))}`, .96, .07, .07, "#f4f6ff", "right");
+  if (extra) text(extra, .5, .07, .045);
+}
+function noBodyWarning(){ if (!body) text("No te veo: colócate delante de la cámara", .5, .5, .05, "#ff4d6d"); }
+
+// Botones que se pulsan dejando la mano encima
+function holdButtons(btns, now){
+  const p = pointer();
+  for (const b of btns) {
+    const over = p && p.x > b.x && p.x < b.x+b.w && p.y > b.y && p.y < b.y+b.h;
+    if (over) { b.t0 ??= now; } else b.t0 = null;
+    const k = b.t0 ? clamp((now-b.t0)/HOLD_MS, 0, 1) : 0;
+    roundRect(b.x, b.y, b.w, b.h, .02); ctx.fillStyle = over ? "#2e3a70" : "#1a2142"; ctx.fill();
+    ctx.lineWidth = 4*DPR; ctx.strokeStyle = b.color || "#5ab4ff"; ctx.stroke();
+    if (k > 0) { ctx.save(); ctx.clip(); ctx.fillStyle = (b.color||"#5ab4ff")+"55";
+      ctx.fillRect(b.x*W, b.y*H, b.w*W*k, b.h*H); ctx.restore(); }
+    text(b.label, b.x+b.w/2, b.y+b.h*(b.sub ? .38 : .5), b.size || .05);
+    if (b.sub) text(b.sub, b.x+b.w/2, b.y+b.h*.72, .026, "#c9d1f0");
+    if (k >= 1) { b.t0 = null; b.onPick(); return true; }
+  }
+  if (p) { ctx.fillStyle = "#3ddc97"; ctx.beginPath(); ctx.arc(p.x*W, p.y*H, .03*H, 0, 7); ctx.fill(); }
+  return false;
+}
+
+// =================== Escenas ===================
+let scene = null;
+
+function menu(){
+  const games = [
+    { label:"Estrellas", sub:"Toca estrellas, evita bombas", color:"#ffd23f", make: gameStars },
+    { label:"Esquiva", sub:"Agáchate y muévete de lado", color:"#ff4d6d", make: gameDodge },
+    { label:"Estatuas", sub:"Copia la postura a tiempo", color:"#3ddc97", make: gamePoses },
+    { label:"Cohete", sub:"Corre en el sitio para subir", color:"#b68cff", make: gameRocket },
+  ];
+  const btns = games.map((g,i) => ({ x:.06 + (i%2)*.46, y:.24 + Math.floor(i/2)*.34, w:.42, h:.28, label:g.label, sub:g.sub,
+    color:g.color, size:.07, onPick: () => { scene = g.make(); } }));
+  return { draw(now){
+    drawCamera(.25); drawSkeleton("rgba(90,180,255,.35)");
+    text("Muévete", .5, .1, .08, "#ffd23f");
+    text("Levanta la mano y mantenla sobre un juego", .5, .17, .035, "#c9d1f0");
+    holdButtons(btns, now);
+  }};
+}
+
+function resultScreen(title, score, again){
+  const btns = [
+    { x:.2, y:.6, w:.27, h:.16, label:"Otra vez", color:"#3ddc97", onPick: () => { scene = again(); } },
+    { x:.53, y:.6, w:.27, h:.16, label:"Menú", color:"#5ab4ff", onPick: () => { scene = menu(); } },
+  ];
+  const best = Math.max(score, +(localStorage.getItem("best_"+title) || 0));
+  localStorage.setItem("best_"+title, best);
+  return { draw(now){
+    drawCamera(.2);
+    text(title, .5, .18, .06, "#c9d1f0");
+    text(`${score} puntos`, .5, .32, .11, "#ffd23f");
+    text(`Récord: ${best}`, .5, .45, .045);
+    holdButtons(btns, now);
+  }};
+}
+
+// Cuenta atrás común antes de cada juego
+function withCountdown(name, howTo, run){
+  const t0 = performance.now();
+  let started = null;
+  return { draw(now){
+    const k = (now - t0)/1000;
+    if (k < 4) { drawCamera(.35); drawSkeleton(); text(name, .5, .3, .09, "#ffd23f"); text(howTo, .5, .42, .038);
+      text(String(Math.ceil(4-k)), .5, .62, .16); return; }
+    started ??= run(now);
+    started.draw(now);
+  }};
+}
+
+// ---------- 1. Estrellas ----------
+function gameStars(){
+  return withCountdown("Estrellas", "Toca las estrellas con las manos. Las bombas restan.", (t0) => {
+    let items = [], fx = [], score = 0, last = 0, prev = t0;
+    const end = t0 + ROUND_S*1000;
+    return { draw(now){
+      const dt = Math.min(.05, (now-prev)/1000); prev = now;
+      const prog = 1 - (end-now)/(ROUND_S*1000);
+      if (now - last > 750 - prog*350) { last = now;
+        items.push({ x:rand(.08,.92), y:-.05, vy:rand(.17,.3)+prog*.15, bomb: Math.random() < .2 + prog*.1, r:.045, rot:rand(0,6) }); }
+      const hs = handsList(), asp = W/H;
+      for (const it of items) { it.y += it.vy*dt; it.rot += dt*2;
+        for (const h of hs) if (Math.hypot((it.x-h.x)*asp, it.y-h.y) < it.r + .06) {
+          it.dead = true; score += it.bomb ? -3 : 1; fx.push({ x:it.x, y:it.y, t:now, good:!it.bomb }); break; }
+        if (it.y > 1.1) it.dead = true; }
+      items = items.filter(i => !i.dead); fx = fx.filter(f => now - f.t < 450);
+      drawCamera(); drawSkeleton();
+      for (const it of items) {
+        const x = it.x*W, y = it.y*H, r = it.r*H;
+        if (it.bomb) { ctx.fillStyle = "#ff4d6d"; ctx.beginPath(); ctx.arc(x, y, r*.85, 0, 7); ctx.fill(); text("✕", it.x, it.y, .04, "#111"); }
+        else { ctx.fillStyle = "#ffd23f"; ctx.beginPath();
+          for (let i = 0; i < 10; i++) { const a = it.rot + i*Math.PI/5, rr = i%2 ? r*.45 : r; ctx.lineTo(x+Math.cos(a)*rr, y+Math.sin(a)*rr); }
+          ctx.fill(); }
+      }
+      for (const h of hs) { ctx.strokeStyle = "#3ddc97"; ctx.lineWidth = 5*DPR; ctx.beginPath(); ctx.arc(h.x*W, h.y*H, .06*H, 0, 7); ctx.stroke(); }
+      for (const f of fx) { const k = (now-f.t)/450; ctx.globalAlpha = 1-k; text(f.good ? "+1" : "−3", f.x, f.y-k*.08, .06, f.good ? "#3ddc97" : "#ff4d6d"); ctx.globalAlpha = 1; }
+      hud(score, (end-now)/1000); noBodyWarning();
+      if (now >= end) scene = resultScreen("Estrellas", score, gameStars);
+    }};
+  });
+}
+
+// ---------- 2. Esquiva ----------
+// Llegan barreras: una barra alta (agáchate) o un muro con un hueco (ponte en el hueco).
+function gameDodge(){
+  return withCountdown("Esquiva", "Barra roja: agáchate. Muro: ponte en el hueco.", (t0) => {
+    let walls = [], score = 0, lives = 3, last = t0 - 1500, baseNose = null, samples = [], hitFx = 0;
+    const end = t0 + ROUND_S*1000;
+    return { draw(now){
+      const prog = 1 - (end-now)/(ROUND_S*1000);
+      if (body && vis(NOSE) && samples.length < 30) { samples.push(body[NOSE].y); if (samples.length === 30) baseNose = samples.sort()[15]; }
+      const gap = 2600 - prog*1100;
+      if (now - last > gap) { last = now;
+        walls.push(Math.random() < .45 ? { type:"duck", t:now, dur:1900 - prog*500 }
+                                       : { type:"gap", hole:Math.floor(rand(0,3)), t:now, dur:1900 - prog*500 }); }
+      const cx = body && vis(LSH) && vis(RSH) ? (body[LSH].x + body[RSH].x)/2 : null;
+      const ducking = body && vis(NOSE) && baseNose != null && body[NOSE].y > baseNose + .1;
+      drawCamera(); drawSkeleton(ducking ? "rgba(61,220,151,.9)" : undefined);
+      for (const w of walls) {
+        const k = (now - w.t)/w.dur;            // 0 lejos, 1 llega a ti
+        const s = .15 + .85*k*k;                // tamaño en perspectiva
+        ctx.globalAlpha = clamp(.25 + k, 0, .85);
+        if (w.type === "duck") {
+          const y = .5 - .5*s*.55;              // barra a la altura de la cabeza
+          ctx.fillStyle = "#ff4d6d"; ctx.fillRect((.5-s/2)*W, (y-.04*s)*H, s*W, .08*s*H);
+          if (k > .3) { ctx.globalAlpha = 1; text("¡AGÁCHATE!", .5, .9, .05, "#ff4d6d"); }
+        } else {
+          ctx.fillStyle = "#5ab4ff";
+          for (let i = 0; i < 3; i++) if (i !== w.hole) {
+            const x0 = .5 - s/2 + i*s/3; ctx.fillRect(x0*W, (.5 - s/2)*H, s/3*W, s*H); }
+        }
+        ctx.globalAlpha = 1;
+        if (k >= 1 && !w.done) { w.done = true;
+          let ok;
+          if (w.type === "duck") ok = ducking;
+          else ok = cx != null && Math.floor(clamp(cx,0,.999)*3) === w.hole;
+          if (ok) score += 1; else { lives -= 1; hitFx = now; }
+        }
+      }
+      walls = walls.filter(w => !w.done);
+      if (now - hitFx < 350) { ctx.fillStyle = "rgba(255,77,109,.35)"; ctx.fillRect(0,0,W,H); }
+      if (baseNose == null) text("Quieto un momento: midiendo tu altura...", .5, .9, .04);
+      hud(score, (end-now)/1000, "♥".repeat(Math.max(0,lives))); noBodyWarning();
+      if (now >= end || lives <= 0) scene = resultScreen("Esquiva", score, gameDodge);
+    }};
+  });
+}
+
+// ---------- 3. Estatuas ----------
+// Sale una postura; tienes 3 segundos para copiarla y mantenerla medio segundo.
+const POSES = [
+  { name:"Brazos arriba", test: (b) => b[LWR].y < b[NOSE].y && b[RWR].y < b[NOSE].y },
+  { name:"Avión (brazos en cruz)", test: (b) => {
+      const sw = Math.abs(b[RSH].x - b[LSH].x);
+      return Math.abs(b[LWR].y - b[LSH].y) < .09 && Math.abs(b[RWR].y - b[RSH].y) < .09 &&
+             Math.abs(b[LWR].x - b[RWR].x) > sw*2.5; } },
+  { name:"Mano izquierda arriba", test: (b) => b[LWR].y < b[NOSE].y && b[RWR].y > b[RSH].y },
+  { name:"Mano derecha arriba", test: (b) => b[RWR].y < b[NOSE].y && b[LWR].y > b[LSH].y },
+  { name:"Manos abajo, firmes", test: (b) => b[LWR].y > b[LHIP].y - .05 && b[RWR].y > b[RHIP].y - .05 },
+];
+function gamePoses(){
+  return withCountdown("Estatuas", "Copia la postura antes de que se acabe el tiempo.", (t0) => {
+    let score = 0, cur = null, curT = 0, holdT = null, result = null, resT = 0, lastIdx = -1;
+    const end = t0 + ROUND_S*1000;
+    const next = (now) => { let i; do i = Math.floor(rand(0, POSES.length)); while (i === lastIdx); lastIdx = i;
+      cur = POSES[i]; curT = now; holdT = null; result = null; };
+    next(t0);
+    return { draw(now){
+      const prog = 1 - (end-now)/(ROUND_S*1000), limit = 3200 - prog*1200;
+      drawCamera();
+      const need = [NOSE, LSH, RSH, LWR, RWR, LHIP, RHIP];
+      const ok = body && need.every(i => body[i]) && !result && cur.test(body);
+      drawSkeleton(ok ? "rgba(61,220,151,.95)" : undefined);
+      if (!result) {
+        if (ok) { holdT ??= now; if (now - holdT > 500) { result = "ok"; resT = now; score += 1 + Math.round((limit - (now-curT))/1000); } }
+        else holdT = null;
+        if (!result && now - curT > limit) { result = "fail"; resT = now; }
+        text(cur.name, .5, .2, .075, "#3ddc97");
+        const k = clamp((now-curT)/limit, 0, 1);
+        ctx.fillStyle = "#2e3760"; ctx.fillRect(.25*W, .28*H, .5*W, .02*H);
+        ctx.fillStyle = k > .7 ? "#ff4d6d" : "#3ddc97"; ctx.fillRect(.25*W, .28*H, .5*W*(1-k), .02*H);
+      } else {
+        text(result === "ok" ? "¡Bien!" : "¡Tiempo!", .5, .25, .1, result === "ok" ? "#3ddc97" : "#ff4d6d");
+        if (now - resT > 700) next(now);
+      }
+      hud(score, (end-now)/1000); noBodyWarning();
+      if (now >= end) scene = resultScreen("Estatuas", score, gamePoses);
+    }};
+  });
+}
+
+// ---------- 4. Cohete ----------
+// Corre en el sitio levantando las rodillas: cada zancada alterna sube el cohete.
+function gameRocket(){
+  const SECS = 30;
+  return withCountdown("Cohete", "Corre en el sitio levantando las rodillas. ¡30 segundos!", (t0) => {
+    let steps = 0, lastSide = null, alt = 0, vel = 0, stars = Array.from({length:60}, () => ({ x:rand(0,1), y:rand(0,1), s:rand(1,3) }));
+    let prev = t0;
+    const end = t0 + SECS*1000;
+    return { draw(now){
+      const dt = Math.min(.05, (now-prev)/1000); prev = now;
+      if (body && vis(LKN) && vis(RKN) && vis(LHIP) && vis(RHIP)) {
+        const leg = Math.abs(((body[LANK]?.y ?? body[LKN].y+.2) - body[LHIP].y)) || .4;
+        const lUp = body[LHIP].y - body[LKN].y > -leg*.35, rUp = body[RHIP].y - body[RKN].y > -leg*.35;
+        const side = lUp && !rUp ? "L" : rUp && !lUp ? "R" : null;
+        if (side && side !== lastSide) { steps++; lastSide = side; vel = Math.min(vel + 1.2, 12); }
+      }
+      vel = Math.max(0, vel - dt*4); alt += vel*dt*10;
+      // Fondo espacial
+      ctx.fillStyle = "#070a18"; ctx.fillRect(0,0,W,H);
+      for (const s of stars) { s.y += vel*dt*.03*s.s; if (s.y > 1) { s.y = 0; s.x = rand(0,1); }
+        ctx.fillStyle = "#cfd8ff"; ctx.fillRect(s.x*W, s.y*H, s.s*DPR*1.5, s.s*DPR*1.5); }
+      drawCamera(.18); drawSkeleton("rgba(90,180,255,.5)");
+      // Cohete
+      const rx = .5*W, ry = (.62 - Math.min(vel,12)*.012)*H, sz = .09*H;
+      ctx.fillStyle = "#e9ecff"; ctx.beginPath(); ctx.moveTo(rx, ry-sz); ctx.lineTo(rx+sz*.4, ry+sz*.3); ctx.lineTo(rx-sz*.4, ry+sz*.3); ctx.fill();
+      ctx.fillStyle = "#b68cff"; ctx.fillRect(rx-sz*.4, ry+sz*.3, sz*.8, sz*.5);
+      if (vel > .5) { ctx.fillStyle = "#ffb13f"; ctx.beginPath(); ctx.moveTo(rx-sz*.3, ry+sz*.8);
+        ctx.lineTo(rx, ry+sz*(1+vel*.08)); ctx.lineTo(rx+sz*.3, ry+sz*.8); ctx.fill(); }
+      const score = Math.round(alt);
+      hud(score, (end-now)/1000, `${steps} zancadas`);
+      text(`${score} m`, .5, .88, .06, "#b68cff"); noBodyWarning();
+      if (now >= end) scene = resultScreen("Cohete", score, gameRocket);
+    }};
+  });
+}
+
+// =================== Bucle principal ===================
+function loop(now){
+  readBody(now);
+  ctx.clearRect(0,0,W,H);
+  scene.draw(now);
+  requestAnimationFrame(loop);
+}
+function start(m){
+  mode = m; scene = menu();
+  $("setup").classList.add("hidden");
+  const help = $("help"); help.classList.remove("hidden");
+  help.textContent = m === "sim"
+    ? "Modo prueba: ratón = cabeza y mano · A/D = brazo izq./der. arriba · S = brazos en cruz · C = agacharse · espacio repetido = correr · Esc = menú"
+    : "Esc = volver al menú";
+  document.documentElement.requestFullscreen?.().catch(() => {});
+  requestAnimationFrame(loop);
+}
+$("btnCams").onclick = listCameras;
+$("btnSim").onclick = () => start("sim");
+$("btnCam").onclick = async () => {
+  try { await startCamera(); if (!landmarker) await loadPose(); say(""); start("cam"); }
+  catch(e){ say("Error al arrancar: " + e.message); }
+};
+</script>
+</body>
+</html>
