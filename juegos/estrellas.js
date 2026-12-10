@@ -27,6 +27,8 @@ function gameStars(){
       }
       for (const h of hs) { ctx.strokeStyle = "#3ddc97"; ctx.lineWidth = 5*DPR; ctx.beginPath(); ctx.arc(h.x*W, h.y*H, .06*H, 0, 7); ctx.stroke(); }
       for (const f of fx) { const k = (now-f.t)/450; ctx.globalAlpha = 1-k; text(f.good ? "+1" : "−3", f.x, f.y-k*.08, .06, f.good ? "#3ddc97" : "#ff4d6d"); ctx.globalAlpha = 1; }
+      const bombaCerca = items.some(it => it.bomb && it.y > .15 && hs.some(h => Math.hypot((it.x-h.x)*asp, it.y-h.y) < .3));
+      instruccion(bombaCerca ? "¡Cuidado, bomba!" : "¡Atrapa las estrellas!", bombaCerca ? "#ff4d6d" : "#ffd23f");
       hud(score, (end-now)/1000); noBodyWarning();
       if (now >= end) scene = resultScreen("Estrellas", score, gameStars);
     }};
@@ -35,4 +37,5 @@ function gameStars(){
 
 
 // Aparece en el menú
-JUEGOS.push({ label:"Estrellas", sub:"Toca estrellas, evita bombas", color:"#ffd23f", make: gameStars });
+JUEGOS.push({ label:"Estrellas", sub:"Toca estrellas, evita bombas", color:"#ffd23f", make: gameStars,
+  puntos:["hombros","manos"], demo:"manos" });   // lo que se ve en la ventanita de encuadre durante el juego

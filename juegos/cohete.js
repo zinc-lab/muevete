@@ -27,7 +27,9 @@ function gameRocket(){
         ctx.lineTo(rx, ry+sz*(1+vel*.08)); ctx.lineTo(rx+sz*.3, ry+sz*.8); ctx.fill(); }
       const score = Math.round(alt);
       hud(score, (end-now)/1000, `${steps} zancadas`);
-      text(`${score} m`, .5, .88, .06, "#b68cff"); noBodyWarning();
+      text(`${score} m`, .5, .88, .06, "#b68cff");
+      instruccion(vel < 3 ? "¡Corre o bracea!" : vel < 8 ? "¡Más rápido!" : "¡Genial, sigue así!", vel < 8 ? "#ffd23f" : "#3ddc97");
+      noBodyWarning();
       if (now >= end) scene = resultScreen("Cohete", score, gameRocket);
     }};
   }, "rocket");
@@ -35,4 +37,5 @@ function gameRocket(){
 
 
 // Aparece en el menú
-JUEGOS.push({ label:"Cohete", sub:"Corre o bracea para subir", color:"#b68cff", make: gameRocket });
+JUEGOS.push({ label:"Cohete", sub:"Corre o bracea para subir", color:"#b68cff", make: gameRocket,
+  puntos:["hombros","manos","piernas"], demo:"correr" });   // lo que se ve en la ventanita de encuadre durante el juego

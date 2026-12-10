@@ -18,31 +18,48 @@ function problemaEncuadre(){
   return "";
 }
 
+// Partes del cuerpo que se pueden mostrar. En los juegos solo se ven las que el juego usa (JUEGOS[].puntos).
+const PARTES = {
+  cabeza:  { puntos:[NOSE] },
+  hombros: { lineas:[[LSH,RSH]] },
+  brazos:  { lineas:[[LSH,LEL],[LEL,LWR],[RSH,REL],[REL,RWR]], puntos:[LWR,RWR] },
+  manos:   { puntos:[LWR,RWR] },
+  piernas: { lineas:[[LHIP,LKN],[LKN,LANK],[RHIP,RKN],[RKN,RANK]], puntos:[LKN,RKN] },
+  tronco:  { lineas:[[LSH,LHIP],[RSH,RHIP],[LHIP,RHIP]] },
+};
+const TODO = ["cabeza","hombros","brazos","tronco","piernas"];
+
 function dibujarEncuadre(now){
   if (mode !== "cam" && mode !== "sim") return;
-  const w = ENCUADRE.ancho*W, h = w*9/16, m = .012*W, x = W - w - m, y = H - h - .055*H;
+  // En menús: abajo a la derecha, con la silueta entera. En juegos: más pequeña, abajo a la izquierda,
+  // y solo con las partes que usa ese juego.
+  const enJuego = !!scene.encuadrePuntos, partes = scene.encuadrePuntos || TODO;
+  const w = (enJuego ? .075 : ENCUADRE.ancho)*W, h = w*9/16, m = .012*W;
+  const x = enJuego ? m : W - w - m, y = H - h - .055*H;
   const p = problemaEncuadre();
   if (p !== _problemaTexto) { _problemaTexto = p; _problemaDesde = now; }
   const color = p ? "#ffd23f" : "#3ddc97";
-  ctx.save();
+  ctx.save(); if (enJuego) ctx.globalAlpha = .75;
   ctx.fillStyle = "rgba(5,8,20,.7)"; ctx.strokeStyle = color; ctx.lineWidth = 2*DPR;
   ctx.beginPath(); ctx.roundRect(x, y, w, h, .015*H); ctx.fill(); ctx.stroke();
-  // Silueta de palitos con los puntos de la cámara (sin el ajuste de alcance)
+  // Silueta con los puntos de la cámara (sin el ajuste de alcance)
   const b = crudo;
   if (b) {
     ctx.beginPath(); ctx.roundRect(x, y, w, h, .015*H); ctx.clip();
     const P = (i) => [x + b[i].x*w, y + b[i].y*h], ok = (i) => b[i] && b[i].v > .5;
-    ctx.strokeStyle = "#f4f6ff"; ctx.lineWidth = 2.5*DPR; ctx.lineCap = "round";
-    for (const [a, c] of [[LSH,RSH],[LSH,LEL],[LEL,LWR],[RSH,REL],[REL,RWR],[LSH,LHIP],[RSH,RHIP],[LHIP,RHIP],[LHIP,LKN],[LKN,LANK],[RHIP,RKN],[RKN,RANK]])
-      if (ok(a) && ok(c)) { ctx.beginPath(); ctx.moveTo(...P(a)); ctx.lineTo(...P(c)); ctx.stroke(); }
-    if (ok(NOSE)) { ctx.fillStyle = "#f4f6ff"; ctx.beginPath(); ctx.arc(...P(NOSE), h*.07, 0, 7); ctx.fill(); }
+    ctx.strokeStyle = ctx.fillStyle = "#f4f6ff"; ctx.lineWidth = (enJuego ? 2 : 2.5)*DPR; ctx.lineCap = "round";
+    for (const nombre of partes) { const parte = PARTES[nombre]; if (!parte) continue;
+      for (const [a, c] of parte.lineas || []) if (ok(a) && ok(c)) { ctx.beginPath(); ctx.moveTo(...P(a)); ctx.lineTo(...P(c)); ctx.stroke(); }
+      for (const i of parte.puntos || []) if (ok(i)) { ctx.beginPath(); ctx.arc(...P(i), h*(i === NOSE ? .07 : .045), 0, 7); ctx.fill(); }
+    }
   }
   ctx.restore();
-  // Consejo en un bocadillo a la izquierda de la ventanita, solo si el problema dura un rato
+  // Consejo en un bocadillo al lado de la ventanita, solo si el problema dura un rato
   if (p && now - _problemaDesde > ENCUADRE.esperaConsejo) {
     const S = Math.min(H, W*.56), fs = .035*S;
     ctx.font = `800 ${fs}px system-ui, sans-serif`;
-    const tw = ctx.measureText(p).width, bw = tw + fs*1.4, bh = fs*2, bx = x - bw - m*.6, by = y + h - bh;
+    const tw = ctx.measureText(p).width, bw = tw + fs*1.4, bh = fs*2;
+    const bx = enJuego ? x + w + m*.6 : x - bw - m*.6, by = y + h - bh;
     ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, bh/2); ctx.fill();
     ctx.fillStyle = "#14182e"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(p, bx + bw/2, by + bh/2);
   }

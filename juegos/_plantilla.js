@@ -23,4 +23,5 @@ function gameNuevo(){
 }
 
 // Ficha para el menú
-JUEGOS.push({ label:"Nombre", sub:"Qué hay que hacer", color:"#5ab4ff", make: gameNuevo });
+JUEGOS.push({ label:"Nombre", sub:"Qué hay que hacer", color:"#5ab4ff", make: gameNuevo,
+  puntos:["hombros","manos"], demo:"manos" });   // partes del cuerpo que usa (ventanita de encuadre): cabeza, hombros, brazos, manos, piernas

@@ -13,6 +13,14 @@ function hud(score, timeLeft, extra=""){
   text(`${Math.max(0,Math.ceil(timeLeft))}`, .96, .07, .07, "#f4f6ff", "right");
   if (extra) text(extra, .5, .07, .045);
 }
+// Instrucción corta arriba en el centro: qué movimiento hay que hacer AHORA («¡Agáchate!»)
+function instruccion(t, color="#ffd23f"){
+  const S = Math.min(H, W*.56), fs = .05*S;
+  ctx.font = `900 ${fs}px system-ui, sans-serif`;
+  const bw = ctx.measureText(t).width + fs*1.6, bh = fs*1.7, bx = W/2 - bw/2, by = .15*H;
+  ctx.fillStyle = "rgba(5,8,20,.75)"; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, bh/2); ctx.fill();
+  ctx.fillStyle = color; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(t, W/2, by + bh/2);
+}
 function noBodyWarning(){ if (!body) text("No te veo: colócate delante de la cámara", .5, .5, .05, "#ff4d6d"); }
 
 // Botones que se pulsan dejando la mano encima
@@ -143,6 +151,7 @@ function play(make){
   ];
   const self = {
     pause,
+    encuadrePuntos: JUEGOS.find(j => j.make === make)?.puntos || null,   // encuadre.js: ventanita pequeña
     draw(now){
       lastNow = now;
       if (!paused) {
@@ -167,8 +176,14 @@ function withCountdown(name, howTo, run, bgKind="menu"){
   return { draw(now){
     t0 ??= now;
     const k = (now - t0)/1000;
-    if (k < 4) { drawBg(bgKind, now); drawSkeleton(); text(name, .5, .3, .09, "#ffd23f"); text(howTo, .5, .42, .038);
-      text(String(Math.ceil(4-k)), .5, .62, .16); return; }
+    if (k < 4) {
+      // Cuenta atrás: a la izquierda el nombre y el número; a la derecha la «sombra» enseña el movimiento (demo.js)
+      const demo = JUEGOS.find(j => j.label === name)?.demo;
+      const tx = demo ? .36 : .5, mw = demo ? .6 : .92;
+      drawBg(bgKind, now); drawSkeleton(null, demo ? .5 : 1);
+      if (demo) dibujarDemo(demo, now);
+      text(name, tx, .3, .09, "#ffd23f", "center", mw); text(howTo, tx, .42, .038, "#f4f6ff", "center", mw);
+      text(String(Math.ceil(4-k)), tx, .62, .16); return; }
     if (!started) { reiniciarAcciones(); started = run(now); }
     started.draw(now);
   }};

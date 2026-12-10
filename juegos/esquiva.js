@@ -36,7 +36,6 @@ function gameDodge(){
           const y = .5 - .5*s*.55;              // barra a la altura de la cabeza
           ctx.fillStyle = "#ff4d6d"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3*DPR;
           ctx.fillRect((.5-s/2)*W, (y-.04*s)*H, s*W, .08*s*H); ctx.strokeRect((.5-s/2)*W, (y-.04*s)*H, s*W, .08*s*H);
-          if (k > .3) { ctx.globalAlpha = 1; text("¡AGÁCHATE!", .5, .9, .05, "#ff4d6d"); }
         } else {
           // Un solo bloque, más estrecho que un carril (ocupa el 70 %)
           const bw = s/3*BLOQUE_ANCHO, bx = .5 - s/2 + (w.lane + .5)*s/3;
@@ -57,6 +56,11 @@ function gameDodge(){
         }
       }
       walls = walls.filter(w => !w.done);
+      // Instrucción arriba: lo que pide el obstáculo más cercano
+      const prox = walls.filter(w => (now - w.t)/w.dur > .3).sort((a, c) => (now - c.t)/c.dur - (now - a.t)/a.dur)[0];
+      if (!prox) instruccion("¡Atenta!", "#c9d1f0");
+      else if (prox.type === "duck") instruccion("¡Agáchate!", "#ff4d6d");
+      else instruccion(prox.lane === 0 ? "¡Apártate a la derecha!" : prox.lane === 2 ? "¡Apártate a la izquierda!" : "¡Apártate a un lado!", "#5ab4ff");
       if (now - hitFx < 350) { ctx.fillStyle = "rgba(255,77,109,.35)"; ctx.fillRect(0,0,W,H); }
       if (!refDePie()) text("Quieto un momento: midiendo tu altura...", .5, .9, .04);
       hud(score, (end-now)/1000, "♥".repeat(Math.max(0,lives))); noBodyWarning();
@@ -67,4 +71,5 @@ function gameDodge(){
 
 
 // Aparece en el menú
-JUEGOS.push({ label:"Esquiva", sub:"Agáchate y apártate", color:"#ff4d6d", make: gameDodge });
+JUEGOS.push({ label:"Esquiva", sub:"Agáchate y apártate", color:"#ff4d6d", make: gameDodge,
+  puntos:["cabeza","hombros"], demo:"agacharse" });   // lo que se ve en la ventanita de encuadre durante el juego

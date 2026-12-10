@@ -102,4 +102,12 @@ Al empezar (y con «Cambiar jugadora») primero se mide a quien está delante, y
 
 ## Ventanita de encuadre
 
-En la esquina de abajo a la derecha sale siempre una ventanita con la silueta de la jugadora tal cual la ve la cámara (`core/encuadre.js`). El borde va en verde si está bien colocada y en amarillo si no. Si el problema dura más de 1,5 s, sale un consejo al lado («Da un paso hacia atrás», «Acércate un poco»…). Un juego no tiene que hacer nada; si una pantalla no la quiere, añade `sinEncuadre: true` al objeto que devuelve (la calibración lo hace porque ya da sus propios consejos). No pongas botones ni objetos importantes en esa esquina.
+En la esquina de abajo a la derecha sale siempre una ventanita con la silueta de la jugadora tal cual la ve la cámara (`core/encuadre.js`). El borde va en verde si está bien colocada y en amarillo si no. Si el problema dura más de 1,5 s, sale un consejo al lado («Da un paso hacia atrás», «Acércate un poco»…). Durante un juego la ventanita es más pequeña, va abajo a la **izquierda** y solo enseña las partes del cuerpo que ese juego usa: ponlas en `puntos` al añadirlo a `JUEGOS` (`cabeza`, `hombros`, `brazos`, `manos`, `piernas`, `tronco`). Si una pantalla no la quiere, añade `sinEncuadre: true` al objeto que devuelve (la calibración lo hace porque ya da sus propios consejos). No pongas botones ni objetos importantes en esas esquinas.
+
+## Instrucción de arriba
+
+Cada juego dice arriba en el centro, con pocas palabras, qué movimiento toca **ahora**: `instruccion("¡Agáchate!", color)` en cada fotograma. Que sea corta (2-4 palabras), con verbo y en el momento justo (por ejemplo, cuando el obstáculo ya se acerca).
+
+## Sombra de ejemplo en la cuenta atrás
+
+Durante el 3-2-1, un Muvi blanco y transparente hace el movimiento del juego con una sola palabra encima (`core/demo.js`), para que las niñas lo entiendan sin leer. Al añadir el juego a `JUEGOS` pon `demo:` con uno de los de `DEMOS` (`manos`, `agacharse`, `posturas`, `correr`) o crea uno nuevo allí: una lista de pasos `{ palabra, pose(f) }`.

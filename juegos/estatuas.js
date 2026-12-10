@@ -31,7 +31,7 @@ function gamePoses(){
         if (ok) { holdT ??= now; if (now - holdT > 500) { result = "ok"; resT = now; score += 1 + Math.round((limit - (now-curT))/1000); } }
         else holdT = null;
         if (!result && now - curT > limit) { result = "fail"; resT = now; }
-        text(cur.name, .5, .2, .075, "#3ddc97");
+        instruccion(cur.name, "#3ddc97");
         const k = clamp((now-curT)/limit, 0, 1);
         ctx.fillStyle = "#2e3760"; ctx.fillRect(.25*W, .28*H, .5*W, .02*H);
         ctx.fillStyle = k > .7 ? "#ff4d6d" : "#3ddc97"; ctx.fillRect(.25*W, .28*H, .5*W*(1-k), .02*H);
@@ -47,4 +47,5 @@ function gamePoses(){
 
 
 // Aparece en el menú
-JUEGOS.push({ label:"Estatuas", sub:"Copia la postura a tiempo", color:"#3ddc97", make: gamePoses });
+JUEGOS.push({ label:"Estatuas", sub:"Copia la postura a tiempo", color:"#3ddc97", make: gamePoses,
+  puntos:["cabeza","hombros","brazos"], demo:"posturas" });   // lo que se ve en la ventanita de encuadre durante el juego
