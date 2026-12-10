@@ -1,0 +1,106 @@
+// Motor: configuración, pantalla, cámara, detección del cuerpo y modo prueba
+// Archivo normal de JavaScript (no módulo): todo lo de arriba del todo se comparte entre archivos.
+
+// =================== Configuración ===================
+const MP_VERSION = "1.3.0";
+const MP_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
+const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+let HOLD_MS = 2500;       // tiempo con la mano encima para pulsar un botón (se cambia en Ajustes)
+const ROUND_S = 60;
+
+// Índices de MediaPipe Pose
+const NOSE=0, LSH=11, RSH=12, LEL=13, REL=14, LWR=15, RWR=16, LHIP=23, RHIP=24, LKN=25, RKN=26, LANK=27, RANK=28;
+const LINKS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), video = $("video");
+let W=0, H=0, DPR=1;
+function resize(){ DPR = Math.min(devicePixelRatio||1, 1.5); W = cv.width = innerWidth*DPR; H = cv.height = innerHeight*DPR; }
+addEventListener("resize", resize); resize();
+const say = (t) => { $("status").textContent = t; };
+const rand = (a,b) => a + Math.random()*(b-a);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+
+// =================== Entrada: cámara o simulación ===================
+let mode = null, landmarker = null, lastVT = -1;
+let body = null;          // 33 puntos {x,y,v} en coordenadas 0..1, ya en espejo
+let mouse = { x:.5, y:.4 }, keys = {};
+addEventListener("pointermove", e => { mouse = { x:e.clientX/innerWidth, y:e.clientY/innerHeight }; });
+addEventListener("keydown", e => { keys[e.key.toLowerCase()] = true; if (e.key === "Escape") { if (scene?.pause) scene.pause(); else scene = menu(); } });
+addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+
+async function listCameras(){
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video:true }); s.getTracks().forEach(t=>t.stop());
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+    const sel = $("cam"); sel.innerHTML = "";
+    devs.forEach((d,i) => { const o = document.createElement("option"); o.value = d.deviceId; o.textContent = d.label || `Cámara ${i+1}`;
+      if (/droid|iriun|ivcam|virtual|obs/i.test(d.label)) o.selected = true; sel.appendChild(o); });
+    say(`${devs.length} cámara(s) encontradas.`);
+  } catch(e){ say("No se pudo acceder a la cámara: " + e.message); }
+}
+async function startCamera(){
+  const id = $("cam").value;
+  const st = await navigator.mediaDevices.getUserMedia({ audio:false,
+    video:{ deviceId: id ? { exact:id } : undefined, width:{ ideal:1280 }, height:{ ideal:720 } } });
+  video.srcObject = st; await video.play();
+}
+async function loadPose(){
+  say("Cargando detector de pose (la primera vez tarda unos segundos)...");
+  const { PoseLandmarker, FilesetResolver } = await import(`${MP_BASE}/vision_bundle.mjs`);
+  const files = await FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
+  const o = (delegate) => ({ baseOptions:{ modelAssetPath:MODEL_URL, delegate }, runningMode:"VIDEO", numPoses:1 });
+  try { landmarker = await PoseLandmarker.createFromOptions(files, o("GPU")); }
+  catch { landmarker = await PoseLandmarker.createFromOptions(files, o("CPU")); }
+}
+
+// Esqueleto simulado para probar sin cámara:
+// ratón = cabeza · A = brazo izq. arriba · D = brazo der. arriba · S = brazos en cruz · espacio = alternar rodillas · C = agacharse
+let simKnee = 0, simSpaceWas = false;
+function simBody(){
+  const cx = mouse.x, crouch = keys["c"] ? .15 : 0, hy = clamp(mouse.y,.05,.6) + crouch;
+  const p = Array.from({length:33}, () => ({ x:cx, y:hy, v:1 }));
+  const sh = hy + .12, hip = sh + .25, kn = hip + .17, an = kn + .17;
+  const set = (i,x,y) => { p[i] = { x, y, v:1 }; };
+  set(NOSE, cx, hy); set(LSH, cx-.07, sh); set(RSH, cx+.07, sh); set(LHIP, cx-.05, hip); set(RHIP, cx+.05, hip);
+  const both = keys["s"];
+  const arm = (shI, elI, wrI, side, up) => {
+    const sx = p[shI].x;
+    if (both) { set(elI, sx+side*.1, sh); set(wrI, sx+side*.2, sh); }
+    else if (up) { set(elI, sx+side*.03, sh-.12); set(wrI, sx+side*.04, sh-.24); }
+    else { set(elI, sx+side*.02, sh+.12); set(wrI, sx+side*.03, sh+.23); }
+  };
+  arm(LSH, LEL, LWR, -1, keys["a"]); arm(RSH, REL, RWR, +1, keys["d"]);
+  if (keys[" "] && !simSpaceWas) simKnee = 1 - simKnee; simSpaceWas = !!keys[" "];
+  const lUp = keys[" "] && simKnee === 0, rUp = keys[" "] && simKnee === 1;
+  set(LKN, cx-.05, lUp ? hip-.02 : kn); set(RKN, cx+.05, rUp ? hip-.02 : kn);
+  set(LANK, cx-.05, lUp ? kn : an); set(RANK, cx+.05, rUp ? kn : an);
+  // En modo prueba, el ratón también es la mano derecha para el menú y Estrellas
+  if (!keys["a"] && !keys["d"] && !both) set(RWR, mouse.x, mouse.y);
+  return p;
+}
+
+function readBody(now){
+  if (mode === "sim") { body = simBody(); return; }
+  if (mode === "cam" && landmarker && video.readyState >= 2 && video.currentTime !== lastVT) {
+    lastVT = video.currentTime;
+    const r = landmarker.detectForVideo(video, now);
+    const lm = r.landmarks && r.landmarks[0];
+    body = lm ? lm.map(q => ({ x:1-q.x, y:q.y, v:q.visibility ?? 1 })) : null;
+  }
+}
+const vis = (i) => body && body[i] && body[i].v > .4;
+// Las manos escondidas (detrás de la espalda) salen con visibilidad baja: se exige más
+const handVis = (i) => body && body[i] && body[i].v > .65;
+const handsList = () => body ? [LWR, RWR].filter(handVis).map(i => body[i]) : [];
+// "Mano activa" para el menú: la más alta de las dos
+
+// =================== Dibujo común ===================
+function drawCamera(alpha=.4){
+  if (!showCam || mode !== "cam" || video.readyState < 2) return;
+  ctx.save(); ctx.translate(W,0); ctx.scale(-1,1);
+  const vr = video.videoWidth/video.videoHeight, cr = W/H;
+  let sw = video.videoWidth, sh = video.videoHeight, sx = 0, sy = 0;
+  if (vr > cr) { sw = sh*cr; sx = (video.videoWidth-sw)/2; } else { sh = sw/cr; sy = (video.videoHeight-sh)/2; }
+  ctx.globalAlpha = alpha; ctx.drawImage(video, sx, sy, sw, sh, 0, 0, W, H); ctx.restore(); ctx.globalAlpha = 1;
+}
