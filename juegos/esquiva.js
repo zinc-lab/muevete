@@ -3,8 +3,8 @@
 
 // ---------- 2. Esquiva ----------
 // Llegan barreras: una barra alta (agáchate) o un muro con un hueco (ponte en el hueco).
-const BLOQUE_ANCHO = .7;     // ancho del bloque respecto a un tercio de pantalla
-const MARGEN_CHOQUE = .75;   // < 1 = más permisivo: rozar el borde del bloque no cuenta como choque
+const BLOQUE_ANCHO = .36;    // ancho del bloque, en fracción de pantalla (algo más de un tercio)
+const MARGEN_CHOQUE = .8;    // < 1 = más permisivo: rozar el borde del bloque no cuenta como choque
 const MUVI_ESCALA = .55;     // tamaño de Muvi en este juego (1 = normal)
 
 function gameDodge(){
@@ -14,13 +14,13 @@ function gameDodge(){
     return { draw(now){
       const prog = 1 - (end-now)/(ROUND_S*1000);
       const gap = 2600 - prog*1100;
-      if (now - last > gap) { last = now;
-        // El bloque sale casi siempre donde estás tú, para que tengas que apartarte
-        const tuCarril = ACC.carril, lane = Math.random() < .7 ? tuCarril : Math.floor(rand(0,3));
-        walls.push(Math.random() < .45 ? { type:"duck", t:now, dur:1900 - prog*500 }
-                                       : { type:"block", lane, t:now, dur:1900 - prog*500 }); }
       // Centro del cuerpo en pantalla (hombros), para el choque con los bloques
       const cx = body && vis(LSH) && vis(RSH) ? (body[LSH].x + body[RSH].x)/2 : null;
+      if (now - last > gap) { last = now;
+        // 70 % de las veces sale justo donde estás (te obliga a dar un paso); si no, en un sitio al azar
+        const yo = cx ?? .5, x = clamp(Math.random() < .7 ? yo : rand(.2, .8), BLOQUE_ANCHO/2, 1 - BLOQUE_ANCHO/2);
+        walls.push(Math.random() < .45 ? { type:"duck", t:now, dur:1900 - prog*500 }
+                                       : { type:"block", x, t:now, dur:1900 - prog*500 }); }
       const ducking = ACC.agachado;          // acciones.js
       drawBg("dodge", now);
       // Muvi en pequeño, abajo y medio transparente, para que se vean llegar los bloques.
@@ -38,10 +38,10 @@ function gameDodge(){
           ctx.fillRect((.5-s/2)*W, (y-.04*s)*H, s*W, .08*s*H); ctx.strokeRect((.5-s/2)*W, (y-.04*s)*H, s*W, .08*s*H);
         } else {
           // Un solo bloque, más estrecho que un carril (ocupa el 70 %)
-          const bw = s/3*BLOQUE_ANCHO, bx = .5 - s/2 + (w.lane + .5)*s/3;
+          const bw = s*BLOQUE_ANCHO, bx = .5 + (w.x - .5)*s;   // en perspectiva: crece desde el centro
           ctx.fillStyle = "#5ab4ff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3*DPR;
           ctx.beginPath(); ctx.roundRect((bx - bw/2)*W, (.5 - s/2)*H, bw*W, s*H, .02*H); ctx.fill(); ctx.stroke();
-          if (k > .3) { ctx.globalAlpha = 1; text(w.lane === 0 ? "→" : w.lane === 2 ? "←" : "← →", bx, .9, .07, "#5ab4ff"); }
+          if (k > .3) { ctx.globalAlpha = 1; text(w.x < .5 ? "→" : "←", bx, .9, .07, "#5ab4ff"); }
         }
         ctx.globalAlpha = 1;
         if (k >= 1 && !w.done) { w.done = true;
@@ -49,7 +49,7 @@ function gameDodge(){
           if (w.type === "duck") ok = ducking;
           else {
             // Choque con margen: solo cuenta si tu centro está bien dentro del bloque
-            const centro = (w.lane + .5)/3, medio = (BLOQUE_ANCHO/3)/2;
+            const centro = w.x, medio = BLOQUE_ANCHO/2;
             ok = cx !== null && Math.abs(cx - centro) > medio*MARGEN_CHOQUE;
           }
           if (ok) score += 1; else { lives -= 1; hitFx = now; }
@@ -60,7 +60,7 @@ function gameDodge(){
       const prox = walls.filter(w => (now - w.t)/w.dur > .3).sort((a, c) => (now - c.t)/c.dur - (now - a.t)/a.dur)[0];
       if (!prox) instruccion("¡Atenta!", "#c9d1f0");
       else if (prox.type === "duck") instruccion("¡Agáchate!", "#ff4d6d");
-      else instruccion(prox.lane === 0 ? "¡Apártate a la derecha!" : prox.lane === 2 ? "¡Apártate a la izquierda!" : "¡Apártate a un lado!", "#5ab4ff");
+      else instruccion(prox.x < .5 ? "¡Apártate a la derecha!" : "¡Apártate a la izquierda!", "#5ab4ff");
       if (now - hitFx < 350) { ctx.fillStyle = "rgba(255,77,109,.35)"; ctx.fillRect(0,0,W,H); }
       if (!refDePie()) text("Quieto un momento: midiendo tu altura...", .5, .9, .04);
       hud(score, (end-now)/1000, "♥".repeat(Math.max(0,lives))); noBodyWarning();
