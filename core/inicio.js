@@ -7,6 +7,7 @@ function loop(now){
   actualizarAcciones(now);          // acciones.js: agacharse, saltar, correr...
   ctx.clearRect(0,0,W,H);
   scene.draw(now);
+  if (!scene.sinEncuadre) dibujarEncuadre(now);   // encuadre.js: ventanita con tu silueta
   if (innerHeight > innerWidth) {
     ctx.fillStyle = "rgba(5,8,20,.88)"; ctx.fillRect(0, 0, W, H);
     text("Gira el móvil", .5, .42, .09, "#ffd23f");

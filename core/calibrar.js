@@ -55,7 +55,7 @@ function calibrar(next = () => menu()){
 
   const PREP_S = 5;                   // segundos para colocarse antes de empezar a medir
   let prepT = null;
-  return { draw(now){
+  return { sinEncuadre: true, draw(now){
     drawBg("menu", now);
     drawSkeleton(null, .9);
     prepT ??= now;

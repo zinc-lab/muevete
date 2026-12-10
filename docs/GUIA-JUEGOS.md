@@ -99,3 +99,7 @@ Los movimientos los detecta `core/acciones.js` y significan lo mismo en todos lo
 ## 6. Jugadoras y calibración
 
 Al empezar (y con «Cambiar jugadora») primero se mide a quien está delante, y después dice quién es en «¿Quién juega?» (`core/perfiles.js`, `empezarSesion()`). La medida nueva se guarda en esa jugadora. Cada perfil guarda su color de Muvi, sus récords y su última calibración. La pantalla «Colócate» mide la postura de pie y el alcance de los brazos (`CAL`). Desde entonces `body` está ajustado para que con los brazos estirados se llegue a los bordes de la pantalla. Un juego no tiene que hacer nada: basta con usar `body` y `handsList()`.
+
+## Ventanita de encuadre
+
+En la esquina de abajo a la derecha sale siempre una ventanita con la silueta de la jugadora tal cual la ve la cámara (`core/encuadre.js`). El borde va en verde si está bien colocada y en amarillo si no. Si el problema dura más de 1,5 s, sale un consejo al lado («Da un paso hacia atrás», «Acércate un poco»…). Un juego no tiene que hacer nada; si una pantalla no la quiere, añade `sinEncuadre: true` al objeto que devuelve (la calibración lo hace porque ya da sus propios consejos). No pongas botones ni objetos importantes en esa esquina.
