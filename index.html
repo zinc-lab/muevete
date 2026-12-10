@@ -11,8 +11,11 @@
     font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; }
   canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
   video { display:none; }
-  #setup { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(5,8,20,.9); }
-  #setup .box { max-width:760px; padding:32px 40px; border-radius:20px; background:#151b33; }
+  #setup { position:fixed; inset:0; display:flex; align-items:safe center; justify-content:center; background:rgba(5,8,20,.9); }
+  #setup { overflow-y:auto; padding:16px; }
+  #setup .box { max-width:min(760px, 100%); padding:clamp(18px,4vw,40px); border-radius:20px; background:#151b33; margin:auto; }
+  @media (max-height:500px) { h1 { font-size:28px; margin:0; } p { font-size:14px; } select,button { font-size:16px; padding:8px 12px; } .row { margin-top:10px; } }
+  @media (max-width:600px) { select,button { font-size:17px; } .row button { flex:1 1 100%; } }
   h1 { margin:0 0 8px; font-size:clamp(30px,4vw,56px); color:var(--acc); }
   p { font-size:clamp(15px,1.6vw,21px); line-height:1.45; margin:8px 0; }
   select,button { font-size:20px; padding:10px 16px; border-radius:10px; border:0; }
@@ -33,7 +36,7 @@
 <div id="setup">
   <div class="box">
     <h1>Muévete</h1>
-    <p>Juegos en los que tu cuerpo es el mando. Ponte a 2 o 3 metros de la cámara, de cuerpo entero.
+    <p><b>Pon el móvil en horizontal.</b> Juegos en los que tu cuerpo es el mando. Ponte a 2 o 3 metros de la cámara, de cuerpo entero.
       En el menú, levanta una mano y mantenla sobre un juego para elegirlo.</p>
     <select id="cam"><option value="">Pulsa «Buscar cámaras» y elige la del móvil</option></select>
     <div class="row">
@@ -155,10 +158,12 @@ function drawSkeleton(color="rgba(90,180,255,.85)"){
     ctx.beginPath(); ctx.moveTo(body[a].x*W, body[a].y*H); ctx.lineTo(body[b].x*W, body[b].y*H); ctx.stroke(); }
   if (vis(NOSE)) { ctx.beginPath(); ctx.arc(body[NOSE].x*W, body[NOSE].y*H, .045*H, 0, 7); ctx.stroke(); }
 }
-function text(t, x, y, size, color="#f4f6ff", align="center"){
-  ctx.font = `800 ${size*H}px system-ui, sans-serif`; ctx.textAlign = align; ctx.textBaseline = "middle";
-  ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillText(t, x*W+3*DPR, y*H+3*DPR);
-  ctx.fillStyle = color; ctx.fillText(t, x*W, y*H);
+// Tamaño de letra relativo a la pantalla; en vertical se reduce para que quepa a lo ancho
+function text(t, x, y, size, color="#f4f6ff", align="center", maxW=.92){
+  const S = Math.min(H, W*.56);
+  ctx.font = `800 ${size*S}px system-ui, sans-serif`; ctx.textAlign = align; ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillText(t, x*W+3*DPR, y*H+3*DPR, maxW*W);
+  ctx.fillStyle = color; ctx.fillText(t, x*W, y*H, maxW*W);
 }
 function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.roundRect(x*W, y*H, w*W, h*H, r*H); }
 function hud(score, timeLeft, extra=""){
@@ -179,8 +184,8 @@ function holdButtons(btns, now){
     ctx.lineWidth = 4*DPR; ctx.strokeStyle = b.color || "#5ab4ff"; ctx.stroke();
     if (k > 0) { ctx.save(); ctx.clip(); ctx.fillStyle = (b.color||"#5ab4ff")+"55";
       ctx.fillRect(b.x*W, b.y*H, b.w*W*k, b.h*H); ctx.restore(); }
-    text(b.label, b.x+b.w/2, b.y+b.h*(b.sub ? .38 : .5), b.size || .05);
-    if (b.sub) text(b.sub, b.x+b.w/2, b.y+b.h*.72, .026, "#c9d1f0");
+    text(b.label, b.x+b.w/2, b.y+b.h*(b.sub ? .38 : .5), b.size || .05, "#f4f6ff", "center", b.w*.9);
+    if (b.sub) text(b.sub, b.x+b.w/2, b.y+b.h*.72, .03, "#c9d1f0", "center", b.w*.9);
     if (k >= 1) { b.t0 = null; b.onPick(); return true; }
   }
   if (p) { ctx.fillStyle = "#3ddc97"; ctx.beginPath(); ctx.arc(p.x*W, p.y*H, .03*H, 0, 7); ctx.fill(); }
@@ -398,6 +403,11 @@ function loop(now){
   readBody(now);
   ctx.clearRect(0,0,W,H);
   scene.draw(now);
+  if (innerHeight > innerWidth) {
+    ctx.fillStyle = "rgba(5,8,20,.88)"; ctx.fillRect(0, 0, W, H);
+    text("Gira el móvil", .5, .42, .09, "#ffd23f");
+    text("Los juegos van en horizontal", .5, .52, .05);
+  }
   requestAnimationFrame(loop);
 }
 function start(m){
