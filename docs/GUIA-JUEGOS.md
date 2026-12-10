@@ -111,3 +111,7 @@ Cada juego dice arriba en el centro, con pocas palabras, qué movimiento toca **
 ## Sombra de ejemplo en la cuenta atrás
 
 Durante el 3-2-1, un Muvi blanco y transparente hace el movimiento del juego con una sola palabra encima (`core/demo.js`), para que las niñas lo entiendan sin leer. Al añadir el juego a `JUEGOS` pon `demo:` con uno de los de `DEMOS` (`manos`, `agacharse`, `posturas`, `correr`) o crea uno nuevo allí: una lista de pasos `{ palabra, pose(f) }`.
+
+## Cuando no te ve bien
+
+Si la postura no es creíble (cabeza por debajo de los hombros, hombros cruzados, tamaño imposible...) o los puntos salen de la imagen, se trata como si no te viera (`posturaFiable()` en `core/motor.js`): `body` pasa a `null` y Muvi desaparece. Si en un juego no te ve más de 1,5 s, el juego se pausa solo. Los juegos deben comprobar `body` antes de usarlo y no castigar a la jugadora cuando es `null`.

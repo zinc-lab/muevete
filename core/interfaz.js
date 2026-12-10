@@ -139,7 +139,7 @@ function resultScreen(title, score, again){
 // ---------- Partida con pausa ----------
 // Envuelve un juego: reloj propio (se congela en pausa) y botón de pausa arriba en el centro.
 function play(make){
-  let inner = make(), paused = false, pausedTotal = 0, pausedAt = 0, snap = null, lastNow = 0;
+  let perdidoDesde = null, inner = make(), paused = false, pausedTotal = 0, pausedAt = 0, snap = null, lastNow = 0;
   const pauseBtn = BTN(.42, .02, "II Pausa", () => pause(), "#ffffff", .16, .1, { size:.035 });
   const pause = () => {
     if (paused) return;
@@ -157,6 +157,10 @@ function play(make){
     encuadrePuntos: JUEGOS.find(j => j.make === make)?.puntos || null,   // encuadre.js: ventanita pequeña
     draw(now){
       lastNow = now;
+      // Si deja de verte más de 1,5 s, el juego se pausa solo (así no pierdes vidas ni puntos sin estar)
+      if (!paused && mode === "cam") {
+        if (body) perdidoDesde = null; else if ((perdidoDesde ??= now) && now - perdidoDesde > 1500) { perdidoDesde = null; pause(); }
+      }
       if (!paused) {
         inner.draw(now - pausedTotal);
         if (scene === self) holdButtons([pauseBtn], now, true);   // el juego pudo terminar y cambiar de escena

@@ -112,14 +112,29 @@ const TOLERANCIA_PERDIDA_MS = 400;
 let lastSeen = -1e9;
 let rawBody = null;        // puntos tal cual los ve la cámara (sin el ajuste de alcance), ya suavizados
 let crudo = null;          // los mismos puntos SIN suavizar: los usa el detector de movimientos (más rápido)
+// ¿Es una postura creíble? Si estás fuera de cuadro, el modelo a veces «se inventa» un cuerpo
+// (al revés, encogido...). Eso no se usa: se trata igual que si no te viera.
+function posturaFiable(p){
+  const ok = (i) => p[i].v > .6;
+  if (!ok(NOSE) || !ok(LSH) || !ok(RSH)) return false;
+  const shY = (p[LSH].y + p[RSH].y)/2, sw = Math.hypot(p[RSH].x - p[LSH].x, p[RSH].y - p[LSH].y);
+  if (sw < .03 || sw > .7) return false;                       // hombros imposibles
+  if (p[NOSE].y > shY - sw*.15) return false;                  // la cabeza no está encima de los hombros
+  if (p[LSH].x > p[RSH].x + sw*.2) return false;               // hombros cruzados: cuerpo «del revés»
+  if (p[LHIP].v > .6 && p[RHIP].v > .6 && (p[LHIP].y + p[RHIP].y)/2 < shY) return false;   // caderas por encima
+  return true;
+}
 function readBody(now){
   if (mode === "sim") { rawBody = crudo = simBody(); body = rawBody.map(mapPoint); return; }
   if (mode === "cam" && landmarker && video.readyState >= 2 && video.currentTime !== lastVT) {
     lastVT = video.currentTime;
     const r = landmarker.detectForVideo(video, now);
     const lm = r.landmarks && r.landmarks[0];
-    if (lm) {
-      crudo = lm.map(q => ({ x:1-q.x, y:q.y, v:q.visibility ?? 1 }));
+    // Puntos fuera de la imagen cuentan como no vistos (si no, Muvi estira brazos y piernas hacia fuera)
+    const pts = lm && lm.map(q => { const x = 1-q.x, y = q.y, fuera = x < -.02 || x > 1.02 || y < -.02 || y > 1.02;
+      return { x, y, v: fuera ? 0 : (q.visibility ?? 1) }; });
+    if (pts && posturaFiable(pts)) {
+      crudo = pts;
       rawBody = suavizar(crudo, now);   // el suavizado es para que Muvi y el cursor no tiemblen
       body = rawBody.map(mapPoint);   // mapPoint (calibrar.js) adapta la pantalla a tu alcance
       lastSeen = now;
@@ -128,7 +143,7 @@ function readBody(now){
     }                                 // si es un parpadeo corto, se mantiene la última postura
   }
 }
-const vis = (i) => body && body[i] && body[i].v > .4;
+const vis = (i) => body && body[i] && body[i].v > .5;
 // Las manos escondidas (detrás de la espalda) salen con visibilidad baja: se exige más
 const handVis = (i) => body && body[i] && body[i].v > .65;
 const handsList = () => body ? [LWR, RWR].filter(handVis).map(i => body[i]) : [];
