@@ -24,7 +24,8 @@ function instruccion(t, color="#ffd23f"){
 function noBodyWarning(){ if (!body) text("No te veo: colócate delante de la cámara", .5, .5, .05, "#ff4d6d"); }
 
 // Botones que se pulsan dejando la mano encima
-function holdButtons(btns, now){
+function holdButtons(btns, now, soloCerca = false){
+  // soloCerca: en los juegos, la mano solo se dibuja al acercarla al botón (si no, flota suelta sobre el juego)
   // Solo se carga UN botón a la vez. Si ya hay uno cargándose, manda ese mientras alguna mano siga encima.
   // Si no hay ninguno, empieza el de la mano más alta (la que se ha levantado para elegir).
   const hs = handsList();
@@ -47,7 +48,9 @@ function holdButtons(btns, now){
     if (b.sub) text(b.sub, b.x+b.w/2, b.y+b.h*.72, .03, "#c9d1f0", "center", b.w*.9);
     if (k >= 1) { b.t0 = null; b.onPick(); return true; }
   }
+  const cerca = (h) => btns.some(b => h.x > b.x - .12 && h.x < b.x+b.w + .12 && h.y > b.y - .12 && h.y < b.y+b.h + .15);
   for (const p of hs) {
+    if (soloCerca && !cerca(p)) continue;
     // Cursor de cada mano; el anillo de carga solo en la mano que está eligiendo
     const k = p === cursor && act?.t0 ? clamp((now - act.t0)/HOLD_MS, 0, 1) : 0, r = .045*H;
     ctx.globalAlpha = p === cursor || !act ? 1 : .4;
@@ -156,7 +159,7 @@ function play(make){
       lastNow = now;
       if (!paused) {
         inner.draw(now - pausedTotal);
-        if (scene === self) holdButtons([pauseBtn], now);   // el juego pudo terminar y cambiar de escena
+        if (scene === self) holdButtons([pauseBtn], now, true);   // el juego pudo terminar y cambiar de escena
         return;
       }
       if (snap) ctx.drawImage(snap, 0, 0);
