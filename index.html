@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Muévete · juegos con el cuerpo</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b1020">
+<link rel="icon" href="icon-192.png">
 <style>
   :root { --bg:#0b1020; --fg:#f4f6ff; --acc:#ffd23f; --bad:#ff4d6d; --ok:#3ddc97; --blue:#5ab4ff; }
   * { box-sizing:border-box; }
@@ -417,12 +420,20 @@ function start(m){
   help.textContent = m === "sim"
     ? "Modo prueba: ratón = cabeza y mano · A/D = brazo izq./der. arriba · S = brazos en cruz · C = agacharse · espacio repetido = correr · Esc = menú"
     : "Esc = volver al menú";
-  document.documentElement.requestFullscreen?.().catch(() => {});
   requestAnimationFrame(loop);
 }
+// Pantalla completa: hay que pedirla justo al tocar, antes de esperar a la cámara
+function goFullscreen(){
+  if (document.fullscreenElement) return;
+  const el = document.documentElement;
+  el.requestFullscreen?.({ navigationUI:"hide" }).then(() => screen.orientation?.lock?.("landscape").catch(() => {})).catch(() => {});
+}
+// Si se sale de pantalla completa, un toque en el juego la recupera
+cv.addEventListener("pointerdown", goFullscreen);
 $("btnCams").onclick = listCameras;
-$("btnSim").onclick = () => start("sim");
+$("btnSim").onclick = () => { goFullscreen(); start("sim"); };
 $("btnCam").onclick = async () => {
+  goFullscreen();
   try { await startCamera(); if (!landmarker) await loadPose(); say(""); start("cam"); }
   catch(e){ say("Error al arrancar: " + e.message); }
 };
