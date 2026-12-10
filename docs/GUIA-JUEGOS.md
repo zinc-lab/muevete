@@ -1,0 +1,92 @@
+# Guía para crear juegos en Muévete
+
+Esta guía es la referencia común para diseñar y programar juegos. Se actualiza cada vez que el motor gana una función nueva, para que ningún juego empiece de cero.
+
+- **Para quién es:** juegos para niñas y niños delante de una TV, con el móvil como cámara a 1–2 m.
+- **Cómo se juega:** con el cuerpo. No hay mandos ni pantalla táctil durante la partida.
+- **Dónde está el código común:** `core/`. Cada juego es un solo archivo en `juegos/`.
+
+## 1. Reglas de diseño
+
+1. **Todo se maneja con el cuerpo.** Para elegir, la mano se mantiene sobre un botón hasta que se llena.
+2. **Debe funcionar de cintura para arriba.** No hay que depender de ver pies o rodillas. Si se usan, hay que tener una alternativa con los brazos, como hace Cohete.
+3. **Nada de gestos finos.** A 2 m la cámara no distingue dedos ni puños. Se usan manos, brazos, cabeza y tronco.
+4. **Partidas cortas:** 30–60 s (`ROUND_S`), con cuenta atrás al empezar y pantalla de resultado al acabar.
+5. **Siempre se puede salir:** el botón «II Pausa» lo pone el motor solo, así que no hay que tapar la zona de arriba en el centro.
+6. **Las dos manos valen igual,** salvo que el juego pida una concreta.
+7. **Avisar si no se ve al jugador:** llamar a `noBodyWarning()` en cada fotograma.
+8. **Textos cortos, grandes y en español sencillo:** se leen desde el sofá.
+
+## 2. Puntos del cuerpo
+
+`body` es una lista de 33 puntos `{x, y, v}`, o `null` si no se ve a nadie.
+
+- `x` e `y` van de 0 a 1 sobre la pantalla, ya ajustados al alcance del jugador (ver «Calibración»). 0,0 es arriba a la izquierda.
+- `v` (de 0 a 1) indica cuánto se fía la cámara de ese punto.
+- La imagen va en espejo: la mano izquierda del jugador sale a la izquierda de la pantalla.
+
+| Constante | Punto | Uso típico |
+| --- | --- | --- |
+| `NOSE` (0) | Nariz | Altura de la cabeza, agacharse |
+| `LSH`, `RSH` (11, 12) | Hombros | Centro del cuerpo, tamaño del jugador |
+| `LEL`, `REL` (13, 14) | Codos | Brazos doblados |
+| `LWR`, `RWR` (15, 16) | Muñecas (manos) | Tocar cosas, botones |
+| `LHIP`, `RHIP` (23, 24) | Caderas | Inclinarse (si se ven) |
+| `LKN`, `RKN` (25, 26) | Rodillas | Correr en el sitio (si se ven) |
+| `LANK`, `RANK` (27, 28) | Tobillos | Saltar (si se ven) |
+
+Ayudas:
+
+- `vis(i)`: el punto `i` se ve con confianza.
+- `handVis(i)`: lo mismo con una exigencia mayor, que descarta manos escondidas.
+- `handsList()`: las manos visibles, como lista de puntos.
+- `rawBody`: los puntos sin el ajuste de alcance. Casi nunca hace falta.
+
+**Medida útil:** el ancho de hombros, `Math.abs(body[RSH].x - body[LSH].x)`, sirve como «regla» para que los umbrales se adapten al tamaño de cada persona. No hay que usar números fijos de pantalla para detectar posturas.
+
+## 3. Acciones (movimientos)
+
+Definición actual de cada movimiento. La idea es moverlas todas a un detector común en `core/` (plan, fase 2) para que signifiquen lo mismo en todos los juegos.
+
+| Acción | Cómo se detecta hoy | Dónde |
+| --- | --- | --- |
+| Tocar con la mano | La mano entra en el radio de un objeto | `juegos/estrellas.js` |
+| Agacharse | La nariz baja 0,1 por debajo de su altura de pie, medida al empezar | `juegos/esquiva.js` |
+| Moverse de lado | Centro de los hombros en el tercio izquierdo, central o derecho | `juegos/esquiva.js` |
+| Correr en el sitio | Rodillas que suben por turnos; si no se ven, manos que suben y bajan por turnos | `juegos/cohete.js` |
+| Posturas | Brazos arriba, en cruz, una mano arriba o manos abajo, comparadas con los hombros | `juegos/estatuas.js` (`POSES`) |
+| Saltar | Aún no existe | — |
+| Inclinarse | Aún no existe | — |
+
+## 4. Funciones del motor
+
+**Escenas y partidas**
+
+- `withCountdown(nombre, comoSeJuega, run, fondo)`: muestra la cuenta atrás y luego llama a `run(t0)`, que devuelve `{ draw(now) }`.
+- `resultScreen(nombre, puntos, funcionDelJuego)`: pantalla final con Otra vez y Menú. Guarda el récord.
+- `scene = ...`: cambia de pantalla. La pausa la añade el motor (`play`).
+- `JUEGOS.push({ label, sub, color, make })`: hace que el juego aparezca en el menú.
+
+**Dibujo** (posiciones y tamaños en fracciones de pantalla, de 0 a 1)
+
+- `drawBg(tipo, now)`: fondo ilustrado. Tipos: `"menu"`, `"stars"`, `"dodge"`, `"poses"`, `"rocket"`.
+- `drawSkeleton(colorResaltado, opacidad)`: dibuja a Muvi copiando al jugador.
+- `text(texto, x, y, tamaño, color, alineación)`: texto con sombra que siempre cabe en pantalla.
+- `hud(puntos, segundosRestantes, extra)`: marcador arriba.
+- `holdButtons(botones, now)` y `BTN(x, y, texto, alElegir, color, ancho, alto)`: botones que se pulsan con la mano.
+- `ctx`, `W`, `H`: el lienzo y su tamaño en píxeles, para dibujar cosas propias.
+
+**Utilidades:** `rand(a, b)`, `clamp(v, a, b)`, `ROUND_S`.
+
+## 5. Crear un juego nuevo, paso a paso
+
+1. Copia `juegos/_plantilla.js` con un nombre nuevo, por ejemplo `juegos/globos.js`.
+2. Cambia el nombre de la función y los textos.
+3. Añade en `index.html` la línea `<script src="juegos/globos.js"></script>`, antes de `core/inicio.js`.
+4. Pruébalo en el ordenador con «Modo prueba»: el ratón es la cabeza y la mano derecha, A/D levantan un brazo, S pone los brazos en cruz, C agacha y pulsar espacio varias veces es correr.
+5. Pruébalo en el móvil con la cámara, a 1,5 m, con alguien de otra altura.
+6. Si has creado una acción nueva, apúntala en la tabla de la sección 3.
+
+## 6. Calibración
+
+Al empezar, y con «Cambiar jugador», la pantalla «Colócate» mide el alcance de los brazos del jugador (`CAL`). Desde entonces `body` está ajustado para que con los brazos estirados se llegue a los bordes de la pantalla. Un juego no tiene que hacer nada: basta con usar `body` y `handsList()`.

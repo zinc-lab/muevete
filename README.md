@@ -10,4 +10,6 @@ Juegos: Estrellas, Esquiva, Estatuas y Cohete. En el menú se elige levantando l
 - `core/`: lo común a todos los juegos: `motor.js` (cámara y detección del cuerpo), `avatar.js` (Muvi), `fondos.js`, `interfaz.js` (botones, menú, pausa, resultados) e `inicio.js` (arranque).
 - `juegos/`: un archivo por juego. Cada uno termina con `JUEGOS.push({...})` para aparecer en el menú.
 
-Para añadir un juego: crear `juegos/nuevo.js` y añadir su línea `<script>` en `index.html`, antes de `core/inicio.js`.
+Para añadir un juego, sigue [docs/GUIA-JUEGOS.md](docs/GUIA-JUEGOS.md) y parte de `juegos/_plantilla.js`. Para colaborar, mira [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Jugar: https://zinc-lab.github.io/muevete/
