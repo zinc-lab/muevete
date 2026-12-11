@@ -4,6 +4,12 @@
 
 function diagnostico(){
   const salir = BTN(.02, .02, "Volver", () => { scene = settings(); }, "#5ab4ff", .16, .1, { size:.035 });
+  // Grabar: guarda los últimos 20 s de lo detectado y lo dibuja en una gráfica; al parar, la gráfica se queda congelada
+  let grabando = false, hist = [];
+  const grabar = BTN(.2, .02, "● Grabar", () => {
+    grabando = !grabando; if (grabando) hist = [];
+    grabar.label = grabando ? "■ Parar" : "● Grabar";
+  }, "#ff4d6d", .16, .1, { size:.035 });
   let ultimo = null, cuenta = 0, desde = performance.now(), fps = 0;
   return { sinEncuadre: true, draw(now){
     ctx.fillStyle = "#05081a"; ctx.fillRect(0, 0, W, H);
@@ -21,7 +27,7 @@ function diagnostico(){
       // Muvi dibujado sobre la imagen: se pasan los puntos al rectángulo de la imagen solo mientras se dibuja
       const guardado = body;
       body = pts.map(q => ({ x:(rx + q.x*rw)/W, y:(ry + q.y*rh)/H, v:q.v }));
-      try { drawSkeleton(null, .55); } finally { body = guardado; }
+      try { drawSkeleton(null, .55, false); } finally { body = guardado; }
       // Puntos: verde = bien visto, amarillo = dudoso, rojo = casi no lo ve
       for (const q of pts) {
         ctx.fillStyle = q.v > .65 ? "#3ddc97" : q.v > .5 ? "#ffd23f" : "#ff4d6d";
@@ -34,6 +40,38 @@ function diagnostico(){
       .5, .95, .032, "#f4f6ff");
     text(pts ? (ACC.agachado ? "AGACHADA" : ACC.enElAire ? "EN EL AIRE" : ACC.inclinacion ? "INCLINADA" : "de pie") : "No te veo",
       .98, .06, .04, pts ? "#3ddc97" : "#ff4d6d", "right");
-    holdButtons([salir], now);
+    if (grabando) {
+      hist.push({ t:now, baj: pts ? ACC.bajada : null, sub: pts ? ACC.subida : null,
+        est: !pts ? "nada" : ACC.agachado ? "ag" : ACC.enElAire ? "aire" : ACC.inclinacion ? "incl" : "pie" });
+      while (hist.length && now - hist[0].t > 20000) hist.shift();
+    }
+    if (hist.length) grafica(hist, grabando ? now : hist[hist.length - 1].t);
+    holdButtons([salir, grabar], now);
   }};
+}
+
+// Gráfica de los últimos 20 s: rojo = cuánto baja la cabeza, azul = cuánto suben los hombros (en anchos de hombros),
+// con las líneas a partir de las que cuenta como agachada o salto; debajo, una franja con lo que detectó
+const COLOR_EST = { pie:"#3ddc97", ag:"#ff4d6d", aire:"#5ab4ff", incl:"#ffd23f", nada:"#555c7a" };
+function grafica(hist, fin){
+  const x0 = .05, x1 = .95, y0 = .6, y1 = .86, vMin = -.6, vMax = 1.6;
+  const X = (t) => (x0 + (x1 - x0) * (1 - (fin - t)/20000)) * W;
+  const Y = (v) => (y1 - (y1 - y0) * (clamp(v, vMin, vMax) - vMin)/(vMax - vMin)) * H;
+  ctx.fillStyle = "rgba(5,8,20,.8)"; ctx.fillRect(x0*W, (y0 - .02)*H, (x1 - x0)*W, (y1 - y0 + .07)*H);
+  ctx.lineWidth = 2*DPR; ctx.setLineDash([8*DPR, 6*DPR]);
+  for (const [v, c] of [[0, "#8a94c7"], [UMBRAL.agacharse, "#ff4d6d"], [UMBRAL.salto, "#5ab4ff"]]) {
+    ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(x0*W, Y(v)); ctx.lineTo(x1*W, Y(v)); ctx.stroke();
+  }
+  ctx.setLineDash([]); ctx.lineWidth = 3*DPR;
+  for (const [k, c] of [["baj", "#ff4d6d"], ["sub", "#5ab4ff"]]) {
+    ctx.strokeStyle = c; ctx.beginPath(); let dentro = false;
+    for (const h of hist) { if (h[k] == null) { dentro = false; continue; }
+      if (dentro) ctx.lineTo(X(h.t), Y(h[k])); else ctx.moveTo(X(h.t), Y(h[k])); dentro = true; }
+    ctx.stroke();
+  }
+  for (let i = 1; i < hist.length; i++) {
+    ctx.fillStyle = COLOR_EST[hist[i].est]; ctx.fillRect(X(hist[i-1].t), (y1 + .015)*H, X(hist[i].t) - X(hist[i-1].t) + 1, .025*H);
+  }
+  text("rojo: cabeza baja · azul: hombros suben · franja: verde de pie, rojo agachada, azul en el aire, amarillo inclinada",
+    .5, y0, .022, "#c9d1f0");
 }

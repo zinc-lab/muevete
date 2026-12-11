@@ -5,10 +5,19 @@
 let showCam = false;
 try { showCam = localStorage.getItem("showCam") === "1"; } catch {}
 const AV = { body:"#39c6b0", dark:"#1f8f7e", light:"#8ff0df", face:"#0d1b2a", eye:"#ffffff" };
-function drawSkeleton(hl=null, alpha=1){
+// Rodillas y tobillos: si dejan de verse un instante (en el borde de la imagen el detector duda) se usa su última
+// posición buena durante un momento, en vez de que la pierna aparezca y desaparezca
+const PIERNA_MS = 600, recuerdoPierna = {};
+// recordar = false para figuras que no son la jugadora (la sombra de la demo) o para ver la detección tal cual (Diagnóstico)
+function drawSkeleton(hl=null, alpha=1, recordar=true){
   if (!body) return;
-  const P = (i) => ({ x: body[i].x*W, y: body[i].y*H });
-  const ok = (i) => vis(i);
+  const now = performance.now();
+  const P = (i) => vis(i) || !recordar || !recuerdoPierna[i] ? { x: body[i].x*W, y: body[i].y*H } : recuerdoPierna[i].p;
+  const ok = (i) => {
+    if (!recordar || ![LKN, RKN, LANK, RANK].includes(i)) return vis(i);
+    if (vis(i)) { recuerdoPierna[i] = { p:{ x: body[i].x*W, y: body[i].y*H }, t:now }; return true; }
+    return !!recuerdoPierna[i] && now - recuerdoPierna[i].t < PIERNA_MS;
+  };
   if (!ok(LSH) || !ok(RSH)) return;
   const ls = P(LSH), rs = P(RSH);
   // Con el ajuste de alcance la imagen se amplía: el robot se adelgaza para no tapar el juego
@@ -16,11 +25,14 @@ function drawSkeleton(hl=null, alpha=1){
   const limbW = sw*.32;
   ctx.save(); ctx.globalAlpha = alpha; ctx.lineCap = "round"; ctx.lineJoin = "round";
   const outline = hl || AV.dark;
-  const limb = (a, b, w) => { if (!ok(a) || !ok(b)) return; const p = P(a), q = P(b);
-    ctx.strokeStyle = outline; ctx.lineWidth = w + 6*DPR; ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(q.x,q.y); ctx.stroke();
-    ctx.strokeStyle = AV.body; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(q.x,q.y); ctx.stroke(); };
+  // Brazo o pierna de un solo trazo (hombro-codo-muñeca, cadera-rodilla-tobillo): sin costuras en codos y rodillas.
+  // Llega hasta donde se vea: si falta la muñeca o el tobillo, acaba en el codo o la rodilla.
+  const limb = (pts, w) => { if (!ok(pts[0]) || !ok(pts[1])) return; const ps = (ok(pts[2]) ? pts : pts.slice(0, 2)).map(P);
+    const trazo = () => { ctx.beginPath(); ctx.moveTo(ps[0].x, ps[0].y); for (const q of ps.slice(1)) ctx.lineTo(q.x, q.y); ctx.stroke(); };
+    ctx.strokeStyle = outline; ctx.lineWidth = w + 6*DPR; trazo();
+    ctx.strokeStyle = AV.body; ctx.lineWidth = w; trazo(); };
   // Piernas detrás del cuerpo
-  limb(LHIP, LKN, limbW*1.1); limb(LKN, LANK, limbW); limb(RHIP, RKN, limbW*1.1); limb(RKN, RANK, limbW);
+  limb([LHIP, LKN, LANK], limbW*1.05); limb([RHIP, RKN, RANK], limbW*1.05);
   for (const a of [LANK, RANK]) if (ok(a)) { const f = P(a);
     ctx.fillStyle = outline; ctx.beginPath(); ctx.ellipse(f.x, f.y+limbW*.2, limbW*.9, limbW*.55, 0, 0, 7); ctx.fill(); }
   // Cuerpo
@@ -35,7 +47,7 @@ function drawSkeleton(hl=null, alpha=1){
   ctx.fillStyle = AV.light; ctx.beginPath(); ctx.arc(cx, cy, sw*.16, 0, 7); ctx.fill();
   ctx.fillStyle = hl || "#ffd23f"; ctx.beginPath(); ctx.arc(cx, cy, sw*.08, 0, 7); ctx.fill();
   // Brazos delante
-  limb(LSH, LEL, limbW); limb(LEL, LWR, limbW*.9); limb(RSH, REL, limbW); limb(REL, RWR, limbW*.9);
+  limb([LSH, LEL, LWR], limbW*.95); limb([RSH, REL, RWR], limbW*.95);
   for (const w of [LWR, RWR]) if (ok(w)) { const h = P(w);
     ctx.fillStyle = outline; ctx.beginPath(); ctx.arc(h.x, h.y, limbW*.8, 0, 7); ctx.fill();
     ctx.fillStyle = AV.light; ctx.beginPath(); ctx.arc(h.x, h.y, limbW*.55, 0, 7); ctx.fill(); }

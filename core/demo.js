@@ -51,7 +51,7 @@ function dibujarDemo(tipo, now, cx = .78){
   const real = body, color = { ...AV };
   body = poseSombra(cx, paso.pose(f));
   Object.assign(AV, { body:"#ffffff", dark:"#c9d1f0", light:"#ffffff" });
-  drawSkeleton(null, .35);
+  drawSkeleton(null, .35, false);
   body = real; Object.assign(AV, color);
   text(paso.palabra, cx, .14, .06, "#ffd23f");
 }

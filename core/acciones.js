@@ -63,6 +63,7 @@ function actualizarAcciones(now){
   {
     // Con histéresis (entrar cuesta más que salir) y confirmación en varios fotogramas seguidos
     const bajada = (b[NOSE].y - ref.noseY) / u, subida = (ref.shY - shY) / u;
+    ACC.bajada = bajada; ACC.subida = subida;   // para la gráfica de Diagnóstico
     // Se reaprende sola: de pie la sigue despacio; 4 s seguidos fuera de banda = te has movido de sitio, se toma la de ahora
     if (Math.abs(bajada) < UMBRAL.banda && Math.abs(subida) < UMBRAL.banda) {
       ref.noseY += (b[NOSE].y - ref.noseY) * .02; ref.shY += (shY - ref.shY) * .02; ACC._enBanda = now;

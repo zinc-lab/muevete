@@ -171,7 +171,8 @@ function readBody(now){
 const vis = (i) => body && body[i] && body[i].v > .5;
 // Las manos escondidas (detrás de la espalda) salen con visibilidad baja: se exige más
 const handVis = (i) => body && body[i] && body[i].v > .65;
-const handsList = () => body ? [LWR, RWR].filter(handVis).map(i => body[i]) : [];
+// Si la mano se sale de la pantalla, el puntero se queda pegado al borde (así siempre sabes dónde está)
+const handsList = () => body ? [LWR, RWR].filter(handVis).map(i => ({ ...body[i], x: clamp(body[i].x, .01, .99), y: clamp(body[i].y, .01, .99) })) : [];
 // "Mano activa" para el menú: la más alta de las dos
 
 // =================== Dibujo común ===================
