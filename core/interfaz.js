@@ -45,7 +45,7 @@ function holdButtons(btns, now, soloCerca = false){
     // (la carga se ve solo en el anillo de la mano; el botón solo se ilumina)
     text(b.label, b.x+b.w/2, b.y+b.h*(b.sub ? .38 : .5), b.size || .05, "#f4f6ff", "center", b.w*.9);
     if (b.sub) text(b.sub, b.x+b.w/2, b.y+b.h*.72, .03, "#c9d1f0", "center", b.w*.9);
-    if (k >= 1) { b.t0 = null; b.onPick(); return true; }
+    if (k >= 1) { b.t0 = null; sonido("boton"); b.onPick(); return true; }
   }
   const cerca = (h) => btns.some(b => h.x > b.x - .12 && h.x < b.x+b.w + .12 && h.y > b.y - .12 && h.y < b.y+b.h + .15);
   for (const p of hs) {
@@ -95,17 +95,19 @@ function menu(){
 function settings(){
   const camLabel = () => showCam ? "Imagen real: sí" : "Imagen real: no";
   const holdLabel = () => `Elegir: ${HOLD_OPTIONS[holdIdx][0]}`;
-  const bCam = BTN(.2, .25, camLabel(), () => { showCam = !showCam; bCam.label = camLabel(); save("showCam", showCam ? "1" : "0"); }, "#3ddc97", .6, .15);
+  const bCam = BTN(.2, .25, camLabel(), () => { showCam = !showCam; bCam.label = camLabel(); save("showCam", showCam ? "1" : "0"); }, "#3ddc97", .28, .14);
+  const sonLabel = () => sonidoOn ? "Sonido: sí" : "Sonido: no";
+  const bSon = BTN(.52, .25, sonLabel(), () => { sonidoOn = !sonidoOn; bSon.label = sonLabel(); save("sonidoOn", sonidoOn ? "1" : "0"); }, "#ff9f43", .28, .14);
   const bHold = BTN(.2, .42, holdLabel(), () => { holdIdx = (holdIdx + 1) % 3; HOLD_MS = HOLD_OPTIONS[holdIdx][1];
     bHold.label = holdLabel(); save("holdIdx", holdIdx); }, "#ffd23f", .6, .15);
   const suaveLabel = () => `Suavizado: ${SUAVIZADO[suaveIdx].name}`;
   const bSuave = BTN(.52, .42, suaveLabel(), () => { suaveIdx = (suaveIdx + 1) % 3; bSuave.label = suaveLabel(); save("suaveIdx", suaveIdx); }, "#4dabff", .28, .14);
   bHold.x = .2; bHold.w = .28; bHold.h = .14;
-  const btns = [bCam, bHold, bSuave,
+  const btns = [bCam, bSon, bHold, bSuave,
     BTN(.2, .6, "Volver a medir", () => { scene = calibrar(() => settings()); }, "#b68cff", .28, .14),
     BTN(.52, .6, "Borrar jugadora", () => { scene = borrarPerfil(); }, "#ff4d6d", .28, .14),
     BTN(.37, .8, "Volver", () => { scene = menu(); }, "#5ab4ff", .26, .13)];
-  if (!PERFIL) btns.splice(3, 2);
+  if (!PERFIL) btns.splice(4, 2);
   return { draw(now){
     drawBg("menu", now); drawSkeleton(null, .45);
     text("Ajustes", .5, .12, .08, "#ffd23f");
@@ -123,6 +125,7 @@ function resultScreen(title, score, again){
   let best = score;
   try { best = Math.max(score, leerRecord(title)); } catch {}
   guardarRecord(title, best);           // récord de la jugadora actual (perfiles.js)
+  if (score >= best && score > 0) sonido("record");
   return { draw(now){
     drawBg("menu", now); drawSkeleton(null, .45);
     text(title, .5, .16, .06, "#c9d1f0");
@@ -178,11 +181,12 @@ function play(make){
 
 // Cuenta atrás común antes de cada juego
 function withCountdown(name, howTo, run, bgKind="menu"){
-  let t0 = null, started = null;
+  let t0 = null, started = null, ultimoTic = 0;
   return { draw(now){
     t0 ??= now;
     const k = (now - t0)/1000;
     if (k < 4) {
+      if (Math.ceil(4-k) !== ultimoTic) { ultimoTic = Math.ceil(4-k); sonido("tic"); }
       // Cuenta atrás: a la izquierda el nombre y el número; a la derecha la «sombra» enseña el movimiento (demo.js)
       const demo = JUEGOS.find(j => j.label === name)?.demo;
       const tx = demo ? .36 : .5, mw = demo ? .6 : .92;
@@ -190,7 +194,7 @@ function withCountdown(name, howTo, run, bgKind="menu"){
       if (demo) dibujarDemo(demo, now);
       text(name, tx, .3, .09, "#ffd23f", "center", mw); text(howTo, tx, .42, .038, "#f4f6ff", "center", mw);
       text(String(Math.ceil(4-k)), tx, .62, .16); return; }
-    if (!started) { reiniciarAcciones(); started = run(now); }
+    if (!started) { reiniciarAcciones(); sonido("go"); started = run(now); }
     started.draw(now);
   }};
 }

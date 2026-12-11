@@ -12,7 +12,7 @@ function gameRocket(){
     return { draw(now){
       const dt = Math.min(.05, (now-prev)/1000); prev = now;
       // Cada paso corriendo en el sitio (o braceando) empuja el cohete: lo detecta acciones.js
-      if (ACC.evento("paso")) { steps++; vel = Math.min(vel + 1.2, 12); }
+      if (ACC.evento("paso")) { sonido("paso"); steps++; vel = Math.min(vel + 1.2, 12); }
       vel = Math.max(0, vel - dt*4); alt += vel*dt*10;
       // Fondo espacial
       ctx.drawImage(bgLayer("rocket"), 0, 0);

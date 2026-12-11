@@ -52,7 +52,7 @@ function gameDodge(){
             const centro = w.x, medio = BLOQUE_ANCHO/2;
             ok = cx !== null && Math.abs(cx - centro) > medio*MARGEN_CHOQUE;
           }
-          if (ok) score += 1; else { lives -= 1; hitFx = now; }
+          if (ok) { score += 1; sonido("bien"); } else { lives -= 1; hitFx = now; sonido("mal"); }
         }
       }
       walls = walls.filter(w => !w.done);

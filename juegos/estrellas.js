@@ -14,7 +14,7 @@ function gameStars(){
       const hs = handsList(), asp = W/H;
       for (const it of items) { it.y += it.vy*dt; it.rot += dt*2;
         for (const h of hs) if (Math.hypot((it.x-h.x)*asp, it.y-h.y) < it.r + .06) {
-          it.dead = true; score += it.bomb ? -3 : 1; fx.push({ x:it.x, y:it.y, t:now, good:!it.bomb }); break; }
+          it.dead = true; score += it.bomb ? -3 : 1; sonido(it.bomb ? "mal" : "bien"); fx.push({ x:it.x, y:it.y, t:now, good:!it.bomb }); break; }
         if (it.y > 1.1) it.dead = true; }
       items = items.filter(i => !i.dead); fx = fx.filter(f => now - f.t < 450);
       drawBg("stars", now); drawSkeleton();

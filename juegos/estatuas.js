@@ -28,9 +28,9 @@ function gamePoses(){
       const ok = body && need.every(i => body[i]) && !result && cur.test(body);
       drawSkeleton(ok ? "#3ddc97" : null);
       if (!result) {
-        if (ok) { holdT ??= now; if (now - holdT > 500) { result = "ok"; resT = now; score += 1 + Math.round((limit - (now-curT))/1000); } }
+        if (ok) { holdT ??= now; if (now - holdT > 500) { result = "ok"; resT = now; sonido("bien"); score += 1 + Math.round((limit - (now-curT))/1000); } }
         else holdT = null;
-        if (!result && now - curT > limit) { result = "fail"; resT = now; }
+        if (!result && now - curT > limit) { result = "fail"; resT = now; sonido("mal"); }
         instruccion(cur.name, "#3ddc97");
         const k = clamp((now-curT)/limit, 0, 1);
         ctx.fillStyle = "#2e3760"; ctx.fillRect(.25*W, .28*H, .5*W, .02*H);
