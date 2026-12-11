@@ -106,7 +106,8 @@ function settings(){
   const btns = [bCam, bSon, bHold, bSuave,
     BTN(.2, .6, "Volver a medir", () => { scene = calibrar(() => settings()); }, "#b68cff", .28, .14),
     BTN(.52, .6, "Borrar jugadora", () => { scene = borrarPerfil(); }, "#ff4d6d", .28, .14),
-    BTN(.37, .8, "Volver", () => { scene = menu(); }, "#5ab4ff", .26, .13)];
+    BTN(.2, .8, "Volver", () => { scene = menu(); }, "#5ab4ff", .28, .13),
+    BTN(.52, .8, "Diagnóstico", () => { scene = diagnostico(); }, "#8a94c7", .28, .13)];
   if (!PERFIL) btns.splice(4, 2);
   return { draw(now){
     drawBg("menu", now); drawSkeleton(null, .45);

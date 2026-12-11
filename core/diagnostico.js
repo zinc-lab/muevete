@@ -1,0 +1,39 @@
+// Diagnóstico (Ajustes > Diagnóstico): la imagen entera de la cámara con Muvi y los puntos detectados encima,
+// alineados, sin el ajuste de alcance. Sirve para ver si el detector te capta bien y ajustar con capturas.
+// Archivo normal de JavaScript (no módulo): todo lo de arriba del todo se comparte entre archivos.
+
+function diagnostico(){
+  const salir = BTN(.02, .02, "Volver", () => { scene = settings(); }, "#5ab4ff", .16, .1, { size:.035 });
+  let ultimo = null, cuenta = 0, desde = performance.now(), fps = 0;
+  return { sinEncuadre: true, draw(now){
+    ctx.fillStyle = "#05081a"; ctx.fillRect(0, 0, W, H);
+    // Rectángulo donde cabe la imagen entera sin deformar (con bandas si no tiene la forma de la pantalla)
+    const vw = video.videoWidth || 16, vh = video.videoHeight || 9, k = Math.min(W/vw, H/vh);
+    const rw = vw*k, rh = vh*k, rx = (W - rw)/2, ry = (H - rh)/2;
+    if (mode === "cam" && video.readyState >= 2) {
+      ctx.save(); ctx.translate(rx + rw, ry); ctx.scale(-1, 1); ctx.drawImage(video, 0, 0, rw, rh); ctx.restore();   // en espejo, como los puntos
+    }
+    // Detecciones por segundo: cada detección nueva trae un array nuevo
+    if (crudo && crudo !== ultimo) { ultimo = crudo; cuenta++; }
+    if (now - desde > 1000) { fps = cuenta; cuenta = 0; desde = now; }
+    const pts = rawBody;
+    if (pts) {
+      // Muvi dibujado sobre la imagen: se pasan los puntos al rectángulo de la imagen solo mientras se dibuja
+      const guardado = body;
+      body = pts.map(q => ({ x:(rx + q.x*rw)/W, y:(ry + q.y*rh)/H, v:q.v }));
+      try { drawSkeleton(null, .55); } finally { body = guardado; }
+      // Puntos: verde = bien visto, amarillo = dudoso, rojo = casi no lo ve
+      for (const q of pts) {
+        ctx.fillStyle = q.v > .65 ? "#3ddc97" : q.v > .5 ? "#ffd23f" : "#ff4d6d";
+        ctx.beginPath(); ctx.arc(rx + q.x*rw, ry + q.y*rh, 5*DPR, 0, 7); ctx.fill();
+      }
+    }
+    const vistos = pts ? pts.filter(q => q.v > .5).length : 0;
+    const sw = crudo ? Math.hypot(crudo[RSH].x - crudo[LSH].x, crudo[RSH].y - crudo[LSH].y) : 0;
+    text(`${vw}×${vh} · ${fps} detecciones/s · ${vistos}/33 puntos · hombros ${(sw*100).toFixed(0)} % del ancho`,
+      .5, .95, .032, "#f4f6ff");
+    text(pts ? (ACC.agachado ? "AGACHADA" : ACC.enElAire ? "EN EL AIRE" : ACC.inclinacion ? "INCLINADA" : "de pie") : "No te veo",
+      .98, .06, .04, pts ? "#3ddc97" : "#ff4d6d", "right");
+    holdButtons([salir], now);
+  }};
+}
