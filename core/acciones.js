@@ -18,22 +18,21 @@ const UMBRAL = {
   inclinarse: .45,    // la cabeza se aparta 0,45 anchos de hombros del centro de los hombros
   braceo: .35,        // diferencia de altura entre manos para contar un paso con los brazos
   salida: .6,         // histéresis: para «dejar de estar» agachada o en el aire hay que volver al 60 % del umbral
+  banda: .25,         // dentro de esto (arriba o abajo) cuenta como «de pie»: la postura de pie la sigue despacio
+  reaprenderMs: 4000, // fuera de banda 4 s seguidos = se ha cambiado de sitio (no es una sentadilla de 4 s)
   pasoMinMs: 180,    // dos pasos no pueden estar más cerca que esto (evita contar doble al correr braceando)
   fotogramas: 2,      // anti-falsos positivos: el gesto debe verse en 2 fotogramas seguidos
 };
 
 const ACC = {
   agachado:false, enElAire:false, inclinacion:0, carril:1, brazosArriba:false, pasos:0, ritmo:0,
-  _ev:new Set(), _nAg:0, _nAire:0, _lado:null, _tiempos:[], _auto:[],
+  _ev:new Set(), _nAg:0, _nAire:0, _lado:null, _tiempos:[], _ref:null, _refDe:undefined, _enBanda:0, _prop:0, _u:0,
   evento(nombre){ return this._ev.has(nombre); },
 };
 
-// Postura de pie de referencia: la mide calibrar.js (CAL.ref); si no hay, se calcula sola al principio
-function refDePie(){
-  if (CAL?.ref) return CAL.ref;
-  if (ACC._auto.length >= 30) return ACC._autoRef;
-  return null;
-}
+// Postura de pie de referencia (altura de nariz y hombros). Empieza en la medida de Colócate (CAL.ref) o, si no hay,
+// en el primer fotograma, y luego se reaprende sola (idea de Romp): ver actualizarAcciones.
+function refDePie(){ return ACC._ref; }
 
 function actualizarAcciones(now){
   const b = crudo, ev = ACC._ev;   // sin suavizar: el suavizado frena los gestos rápidos (correr, bracear)
@@ -43,21 +42,31 @@ function actualizarAcciones(now){
   const shY = (b[LSH].y + b[RSH].y)/2, shX = (b[LSH].x + b[RSH].x)/2;
   const sw = Math.hypot(b[RSH].x - b[LSH].x, b[RSH].y - b[LSH].y) || .1;
 
-  // Referencia automática si no se ha calibrado: mediana de los primeros 30 fotogramas
-  if (!CAL?.ref && ACC._auto.length < 30) {
-    ACC._auto.push({ noseY:b[NOSE].y, shY, sw });
-    if (ACC._auto.length === 30) {
-      const med = (k) => ACC._auto.map(r => r[k]).sort((a, c) => a - c)[15];
-      ACC._autoRef = { noseY:med("noseY"), shY:med("shY"), sw:med("sw") };
-    }
+  // Unidad: ancho de hombros que no encoge al girarse (idea de Romp). El tronco (hombros-caderas) no cambia al girar:
+  // mirando de frente se aprende la proporción hombros/tronco (un máximo que se olvida despacio) y se usa la mayor de
+  // las dos medidas. Al girarte sostiene el tronco; al doblarte hacia delante el tronco encoge y sostienen los hombros.
+  let ancho = sw;
+  if (ok(LHIP) && ok(RHIP)) {
+    const tronco = Math.hypot(shX - (b[LHIP].x + b[RHIP].x)/2, shY - (b[LHIP].y + b[RHIP].y)/2) || 1e-6;
+    ACC._prop = Math.max(ACC._prop * .9995, Math.min(1.3, sw / tronco));
+    ancho = Math.max(sw, tronco * ACC._prop);
   }
-  const ref = refDePie();
-  const u = ref?.sw || sw;                               // unidad: ancho de hombros de pie
+  ACC._u = ACC._u ? ACC._u + (ancho - ACC._u) * .2 : ancho;   // algo suavizada: su temblor se multiplica en todo
+  const u = ACC._u;                                            // se mide en cada fotograma: si te acercas, crece contigo
+
+  // Postura de pie: nueva al cambiar de jugadora o de calibración
+  if (CAL?.ref !== ACC._refDe) { ACC._refDe = CAL?.ref; ACC._ref = CAL?.ref ? { noseY:CAL.ref.noseY, shY:CAL.ref.shY } : null; }
+  ACC._ref ??= { noseY:b[NOSE].y, shY };
+  const ref = ACC._ref;
 
   // Agacharse y saltar (comparando con la postura de pie)
-  if (ref) {
+  {
     // Con histéresis (entrar cuesta más que salir) y confirmación en varios fotogramas seguidos
     const bajada = (b[NOSE].y - ref.noseY) / u, subida = (ref.shY - shY) / u;
+    // Se reaprende sola: de pie la sigue despacio; 4 s seguidos fuera de banda = te has movido de sitio, se toma la de ahora
+    if (Math.abs(bajada) < UMBRAL.banda && Math.abs(subida) < UMBRAL.banda) {
+      ref.noseY += (b[NOSE].y - ref.noseY) * .02; ref.shY += (shY - ref.shY) * .02; ACC._enBanda = now;
+    } else if (now - ACC._enBanda > UMBRAL.reaprenderMs) { ref.noseY = b[NOSE].y; ref.shY = shY; ACC._enBanda = now; }
     ACC._nAg = bajada > UMBRAL.agacharse ? ACC._nAg + 1 : 0;
     if (!ACC.agachado && ACC._nAg >= UMBRAL.fotogramas) { ACC.agachado = true; ev.add("agacharse"); }
     else if (ACC.agachado && bajada < UMBRAL.agacharse*UMBRAL.salida) ACC.agachado = false;
