@@ -59,8 +59,8 @@ async function startCamera(){
   const id = $("cam").value;
   if (id) save("camara", id);
   const st = await navigator.mediaDevices.getUserMedia({ audio:false,
-    // 4:3 en vez de 16:9: el sensor del móvil es 4:3 y así no recorta arriba y abajo (cabe más cuerpo)
-    video:{ deviceId: id ? { exact:id } : undefined, width:{ ideal:1280 }, height:{ ideal:960 }, frameRate:{ ideal:30 } } });
+    // 16:9 como la pantalla: con 4:3 Muvi salía deformado (cabeza separada del cuerpo)
+    video:{ deviceId: id ? { exact:id } : undefined, width:{ ideal:1280 }, height:{ ideal:720 }, frameRate:{ ideal:30 } } });
   // Para salones pequeños: el campo de visión más amplio que permita la cámara (zoom al mínimo)
   try {
     const track = st.getVideoTracks()[0], caps = track.getCapabilities?.() || {};
